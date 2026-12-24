@@ -99,14 +99,14 @@ public sealed class FilesAndSettingsTests : IDisposable
         var store = new SessionStore(_folder);
         var tab = new SessionTab("t1", null, "Untitled-1", new FileFormat(), true, 3, 0, DiskBaseline.Missing);
         store.SaveDraft(tab, Rope.From("unsaved\ntext 汉字"));
-        var session = new SessionStore(_folder).Load();
+        var session = Assert.Single(new SessionStore(_folder).Load());
         Assert.Equal("t1", Assert.Single(session.Tabs).Id);
         Assert.Equal("unsaved\ntext 汉字", store.ReadDraft("t1")!.Value.Text.ToString());
-        store.Save(new Session([tab with { HasDraft = false }], 0, "/x", new WindowState(1, 2, 3, 4, true)));
+        store.Save([new Session([tab with { HasDraft = false }], 0, ["/x"], new WindowPlacement(1, 2, 3, 4, true))]);
         store.DeleteDraft("t1");
-        session = store.Load();
+        session = Assert.Single(store.Load());
         Assert.False(Assert.Single(session.Tabs).HasDraft);
-        Assert.Equal("/x", session.Folder);
+        Assert.Equal("/x", Assert.Single(session.Folders));
     }
 
     [Fact]

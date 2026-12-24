@@ -91,6 +91,14 @@ public sealed class Preferences
 
     public void Toggle(string key) => Set(key, !Is(key));
 
+    /// <summary>The values of this moment, for work on another thread.</summary>
+    public Preferences Copy()
+    {
+        var copy = new Preferences();
+        copy.Merge(_values);
+        return copy;
+    }
+
     public void Reset()
     {
         _values.Clear();

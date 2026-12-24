@@ -10,6 +10,7 @@
   <PropertyGroup>
     <OriginalDesktop>$(MSBuildThisFileDirectory)../../packages/desktop/</OriginalDesktop>
     <OriginalAssets>$(OriginalDesktop)src/renderer/src/assets/</OriginalAssets>
+    <OriginalMuya>$(MSBuildThisFileDirectory)../../packages/muya/src/assets/</OriginalMuya>
   </PropertyGroup>
 
   <ItemGroup>
@@ -20,6 +21,9 @@
     <EmbeddedResource Include="$(OriginalAssets)themes/*.theme.css" LogicalName="theme.%(Filename)%(Extension)" Link="Resources/themes/%(Filename).css" />
     <EmbeddedResource Include="$(OriginalAssets)themes/prismjs/*.theme.css" LogicalName="prism.%(Filename)%(Extension)" Link="Resources/prism/%(Filename).css" />
     <EmbeddedResource Include="$(OriginalAssets)themes/export/*.theme.css" LogicalName="export.%(Filename)%(Extension)" Link="Resources/export/%(Filename).css" />
+    <EmbeddedResource Include="$(OriginalMuya)styles/exportStyle.css" LogicalName="export.base.css" Link="Resources/export/base.css" />
+    <EmbeddedResource Include="$(OriginalMuya)styles/githubAlerts.css" LogicalName="export.alerts.css" Link="Resources/export/alerts.css" />
+    <EmbeddedResource Include="$(OriginalMuya)styles/prismjs/light.theme.css" LogicalName="export.prism.css" Link="Resources/export/prism.css" />
     <EmbeddedResource Include="$(OriginalAssets)styles/index.css" LogicalName="theme.index.css" Link="Resources/themes/index.css" />
   </ItemGroup>
 

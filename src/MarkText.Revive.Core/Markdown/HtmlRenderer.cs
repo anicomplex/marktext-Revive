@@ -19,6 +19,7 @@ public sealed record HtmlRenderOptions
     public Func<string, string, string?>? CodeBlock { get; init; }
     public Func<string, bool, string?>? Math { get; init; }
     public Func<string, string>? ImageSource { get; init; }
+    public Func<string, string>? LinkTarget { get; init; }
 }
 
 /// <summary>Renders parsed blocks to HTML. Used for export, "copy as HTML" and the conformance suites.</summary>
@@ -322,7 +323,9 @@ public sealed class HtmlRenderer
                 case InlineKind.Html: AppendRawHtml(node.Literal!); break;
                 case InlineKind.FootnoteReference: RenderFootnoteReference(node, source); break;
                 case InlineKind.Link or InlineKind.AutoLink or InlineKind.BareLink:
-                    _out.Append("<a href=\"").Append(Escape(SafeUrl(node.Url!))).Append('"');
+                    string href = SafeUrl(node.Url!);
+                    if (href.Length > 0 && _options.LinkTarget is { } target) href = target(node.Url!);
+                    _out.Append("<a href=\"").Append(Escape(href)).Append('"');
                     if (node.Title is not null) _out.Append(" title=\"").Append(Escape(node.Title)).Append('"');
                     _out.Append('>');
                     if (node.Kind == InlineKind.Link) Render(node.Children, source);

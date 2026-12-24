@@ -6,7 +6,7 @@ namespace MarkText.Revive.Core.Editing;
 public enum InlineFormat
 {
     None = 0, Strong = 1, Emphasis = 2, Underline = 4, Superscript = 8, Subscript = 16, Highlight = 32,
-    Code = 64, Math = 128, Strike = 256, Link = 512, Image = 1024,
+    Code = 64, Math = 128, Strike = 256, Link = 512, Image = 1024, Color = 2048,
 }
 
 public sealed partial class EditorSession
@@ -62,7 +62,7 @@ public sealed partial class EditorSession
             var format = FormatOf(node.Kind);
             if (format != InlineFormat.None) into.Add(new FormatRange(format, node.Start, node.ContentStart, node.ContentEnd, node.End, node));
             if (node.Children.Length > 0) CollectFormats(node.Children, into);
-            if (node.Kind != InlineKind.Html || HtmlTag.Parse(node.Literal) is not { } tag || FormatOf(tag.Name) == InlineFormat.None) continue;
+            if (node.Kind != InlineKind.Html || HtmlTag.Parse(node.Literal) is not { } tag || tag.IsSelfClosing || tag.Name != "span" && FormatOf(tag.Name) == InlineFormat.None) continue;
             if (!tag.IsClosing)
             {
                 (open ??= []).Add((tag.Name, node));
@@ -71,7 +71,8 @@ public sealed partial class EditorSession
             int match = open?.FindLastIndex(o => o.Name == tag.Name) ?? -1;
             if (match < 0) continue;
             var start = open![match].Node;
-            into.Add(new FormatRange(FormatOf(tag.Name), start.Start, start.End, node.Start, node.End, start));
+            var found = tag.Name != "span" ? FormatOf(tag.Name) : InlineColor.OfPlainSpan(HtmlTag.Parse(start.Literal)!.Value) is null ? InlineFormat.None : InlineFormat.Color;
+            if (found != InlineFormat.None) into.Add(new FormatRange(found, start.Start, start.End, node.Start, node.End, start));
             open.RemoveRange(match, open.Count - match);
         }
     }
@@ -145,16 +146,7 @@ public sealed partial class EditorSession
             var local = new List<(int Start, int End, string Text)>();
             if (!remove)
             {
-                // Markers must not cross those of a token that is only partly selected.
-                foreach (var range in piece.Formats)
-                {
-                    if (from > range.Start && from < range.ContentStart) from = range.Start;
-                    if (from > range.ContentEnd && from < range.End) from = range.ContentEnd;
-                    if (to > range.Start && to < range.ContentStart) to = range.ContentStart;
-                    if (to > range.ContentEnd && to < range.End) to = range.End;
-                    if (range.Start < from && range.End > from && range.End < to) from = range.Start;
-                    if (range.Start > from && range.Start < to && range.End > to) to = range.End;
-                }
+                KeepTokensWhole(piece.Formats, ref from, ref to);
                 local.Add((from, from, open));
                 local.Add((to, to, close));
             }

@@ -607,13 +607,13 @@ public sealed partial class EditorSession
         });
     }
 
-    public void NewParagraph()
+    public void NewParagraph(bool before = false)
     {
-        var (_, end) = OutermostBlock(Caret);
+        var (start, end) = OutermostBlock(Caret);
         Edit(() =>
         {
-            Document.Insert(end, "\n\n");
-            return end + 2;
+            Document.Insert(before ? start : end, "\n\n");
+            return before ? start : end + 2;
         });
     }
 
@@ -622,22 +622,88 @@ public sealed partial class EditorSession
         var (start, end) = OutermostBlock(Caret);
         Edit(() =>
         {
-            int line = Text.LineOf(end);
-            if (line + 1 < Text.LineCount)
-            {
-                // The separator goes too, but a paragraph above keeps its distance to what follows.
-                int next = line + 1;
-                while (next + 1 < Text.LineCount && next < line + 2 && IsPlainBlank(next)) next++;
-                end = Text.LineStart(next);
-            }
-            else if (start > 0)
-            {
-                int above = Text.LineOf(start);
-                while (above > 0 && IsPlainBlank(above - 1)) above--;
-                start = above > 0 ? Text.LineEnd(above - 1) : 0;
-            }
-            Document.Delete(start, end - start);
+            start = RemoveWithSeparator(start, end);
             return Math.Min(start, Text.Length);
+        });
+    }
+
+    /// <summary>Puts a block in front of another one, or behind the last one.</summary>
+    /// <param name="target">Start of a block, or the end of one.</param>
+    public void MoveBlock(int offset, int target)
+    {
+        var (start, end) = OutermostBlock(offset);
+        if (IsReadOnly || start == end || target >= start && target <= end) return;
+        bool isEnd = target > 0 && OutermostBlock(target).Start != target;
+        if (!isEnd && target > end && string.IsNullOrWhiteSpace(Text.ToString(end, target - end))) return;
+        Edit(() =>
+        {
+            string block = Text.ToString(start, end - start), moved = isEnd ? "\n\n" + block : block + "\n\n";
+            int at = target;
+            if (at < start)
+            {
+                Document.Insert(at, moved);
+                RemoveWithSeparator(start + moved.Length, end + moved.Length);
+            }
+            else
+            {
+                int before = Text.Length;
+                Document.Insert(at, moved);
+                RemoveWithSeparator(start, end);
+                at -= before + moved.Length - Text.Length;
+            }
+            return at + (isEnd ? 2 : 0);
+        });
+    }
+
+    /// <summary>Deletes a block and the blank line behind it. Returns where it was.</summary>
+    private int RemoveWithSeparator(int start, int end)
+    {
+        int line = Text.LineOf(end);
+        if (line + 1 < Text.LineCount)
+        {
+            // The separator goes too, but a paragraph above keeps its distance to what follows.
+            int next = line + 1;
+            while (next + 1 < Text.LineCount && next < line + 2 && IsPlainBlank(next)) next++;
+            end = Text.LineStart(next);
+        }
+        else if (start > 0)
+        {
+            int above = Text.LineOf(start);
+            while (above > 0 && IsPlainBlank(above - 1)) above--;
+            start = above > 0 ? Text.LineEnd(above - 1) : 0;
+        }
+        Document.Delete(start, end - start);
+        return start;
+    }
+
+    // ---- Footnotes ---------------------------------------------------------------------------------------------
+
+    /// <summary>Range of the text of a footnote.</summary>
+    public (int Start, int End)? FindFootnote(string label)
+    {
+        int at = 0;
+        foreach (var top in Markdown.Blocks)
+        {
+            foreach (var block in top.Children)
+            {
+                if (block.Kind != BlockKind.FootnoteDefinition || block.Label != label) continue;
+                int start = at + block.Start + Text.ToString(at + block.Start, block.End - block.Start).IndexOf("]:", StringComparison.Ordinal) + 2;
+                return (start, at + block.End);
+            }
+            at += top.Length;
+        }
+        return null;
+    }
+
+    /// <summary>Adds the definition of a footnote at the end of the document, with the caret in it.</summary>
+    public void CreateFootnote(string label)
+    {
+        if (IsReadOnly) return;
+        Edit(() =>
+        {
+            string before = Text.Length == 0 ? "" : Text[Text.Length - 1] == '\n' ? "\n" : "\n\n";
+            Document.Insert(Text.Length, $"{before}[^{label}]: ");
+            return Text.Length;
         });
     }
 }

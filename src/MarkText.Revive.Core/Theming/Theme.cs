@@ -96,16 +96,20 @@ public sealed class Theme
     private readonly Dictionary<string, string> _variables;
     private readonly Dictionary<string, Rgba?> _colors = [];
 
-    private Theme(string id)
+    private Theme(string id, string customCss = "")
     {
         Id = id;
         IsDark = s_dark.Contains(id);
         _variables = Variables(Read("theme.index.css"));
         if (id != "light") foreach (var pair in Variables(Read($"theme.{id}.theme.css"))) _variables[pair.Key] = pair.Value;
+        foreach (var pair in Variables(customCss)) _variables[pair.Key] = pair.Value;
         TokenColors = ReadTokens(id);
     }
 
     public static Theme Get(string id) => s_cache.GetOrAdd(IsKnown(id) ? id : "light", static key => new Theme(key));
+
+    /// <summary>A theme whose custom properties are replaced by those in a style sheet of the user.</summary>
+    public static Theme Get(string id, string customCss) => string.IsNullOrWhiteSpace(customCss) ? Get(id) : new Theme(IsKnown(id) ? id : "light", customCss);
 
     public string Id { get; }
     public bool IsDark { get; }

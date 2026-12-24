@@ -5,9 +5,12 @@
   "sideBarWidth": 280,
   "sideBarPanel": "files",
   "tabBarVisible": false,
+  "tocVisible": false,
+  "tocWidth": 240,
   "typewriter": false,
   "focus": false,
   "wordCount": "word",
   "imageFolderPath": "",
-  "pdfPageSize": "A4"
+  "currentUploader": "picgo",
+  "cliScript": ""
 }

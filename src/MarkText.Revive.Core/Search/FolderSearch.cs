@@ -75,7 +75,7 @@ public static class FolderSearch
     /// <summary>Markdown files below a folder, skipping hidden, excluded and ignored ones.</summary>
     public static IEnumerable<string> Files(string root, FolderSearchOptions options, CancellationToken cancellation)
     {
-        var excluded = options.Exclusions.Where(static e => e.Length > 0).Select(static e => new IgnorePattern(e)).ToArray();
+        var excluded = options.Exclusions.Where(static e => e.Length > 0).Select(static e => new GlobPattern(e)).ToArray();
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var stack = new Stack<(string Path, IgnoreRules? Rules)>();
         stack.Push((root, null));
@@ -113,14 +113,14 @@ public static class FolderSearch
         }
     }
 
-    private sealed class IgnoreRules(string folder, List<IgnorePattern> patterns, IgnoreRules? parent)
+    private sealed class IgnoreRules(string folder, List<GlobPattern> patterns, IgnoreRules? parent)
     {
         public static IgnoreRules? Read(string path, string folder, IgnoreRules? parent)
         {
             try
             {
                 if (!File.Exists(path)) return parent;
-                var patterns = File.ReadLines(path).Select(static l => l.TrimEnd()).Where(static l => l.Length > 0 && l[0] != '#').Select(static l => new IgnorePattern(l)).ToList();
+                var patterns = File.ReadLines(path).Select(static l => l.TrimEnd()).Where(static l => l.Length > 0 && l[0] != '#').Select(static l => new GlobPattern(l)).ToList();
                 return patterns.Count == 0 ? parent : new IgnoreRules(folder, patterns, parent);
             }
             catch (IOException) { return parent; }
@@ -138,27 +138,28 @@ public static class FolderSearch
         }
 
         private string Folder { get; } = folder;
-        private List<IgnorePattern> Patterns { get; } = patterns;
+        private List<GlobPattern> Patterns { get; } = patterns;
         private IgnoreRules? Parent { get; } = parent;
     }
+}
 
-    private sealed class IgnorePattern
+/// <summary>A pattern in the notation of .gitignore files, for relative paths with forward slashes.</summary>
+public sealed class GlobPattern
+{
+    private readonly Regex _regex;
+    private readonly bool _foldersOnly;
+
+    public GlobPattern(string pattern)
     {
-        private readonly Regex _regex;
-        private readonly bool _foldersOnly;
-
-        public IgnorePattern(string pattern)
-        {
-            IsNegated = pattern.StartsWith('!');
-            if (IsNegated) pattern = pattern[1..];
-            _foldersOnly = pattern.EndsWith('/');
-            pattern = pattern.TrimEnd('/');
-            bool anchored = pattern.Contains('/');
-            string body = Regex.Escape(pattern.TrimStart('/')).Replace(@"\*\*/", "(?:.*/)?").Replace(@"\*\*", ".*").Replace(@"\*", "[^/]*").Replace(@"\?", "[^/]").Replace(@"\[", "[").Replace(@"\]", "]");
-            _regex = new Regex((anchored ? "^" : "(?:^|/)") + body + "$", OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None);
-        }
-
-        public bool IsNegated { get; }
-        public bool Matches(string relative, bool isFolder) => (isFolder || !_foldersOnly) && _regex.IsMatch(relative);
+        IsNegated = pattern.StartsWith('!');
+        if (IsNegated) pattern = pattern[1..];
+        _foldersOnly = pattern.EndsWith('/');
+        pattern = pattern.TrimEnd('/');
+        bool anchored = pattern.Contains('/');
+        string body = Regex.Escape(pattern.TrimStart('/')).Replace(@"\*\*/", "(?:.*/)?").Replace(@"\*\*", ".*").Replace(@"\*", "[^/]*").Replace(@"\?", "[^/]").Replace(@"\[", "[").Replace(@"\]", "]");
+        _regex = new Regex((anchored ? "^" : "(?:^|/)") + body + "$", OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None);
     }
+
+    public bool IsNegated { get; }
+    public bool Matches(string relative, bool isFolder) => (isFolder || !_foldersOnly) && _regex.IsMatch(relative);
 }

@@ -17,6 +17,7 @@ public enum InlineObject : byte { None, Image, Math, DisplayMath }
 /// A stretch of display text and the source text it stands for. When both lengths are equal the characters correspond
 /// one to one. Otherwise the run is atomic: hidden syntax, a decoded entity, a picture or a formula.
 /// </summary>
+/// <param name="Color">Class of a highlighter token, or colors packed by <see cref="InlineColor"/>.</param>
 public readonly record struct ProjectionRun(
     int DisplayStart, int DisplayLength, int Start, int Length, InlineStyle Style,
     InlineNode? Node = null, InlineObject Object = InlineObject.None, string? Color = null)
@@ -229,7 +230,7 @@ public sealed class Projection
                         bool shown = Token(node.Start, nodes[close].End);
                         restore.Push((close, style, color, shown, tag.Name == "a" ? tag["href"] : null, _runs.Count));
                         Syntax(node.Start, node.End, shown, InlineStyle.Tag);
-                        (style, color) = (style | StyleOf(tag), ColorOf(tag) ?? color);
+                        (style, color) = (style | StyleOf(tag), InlineColor.Of(tag).PackOver(color));
                         continue;
                     }
                 }
@@ -454,18 +455,5 @@ public sealed class Projection
             "a" => InlineStyle.Link,
             _ => InlineStyle.None,
         };
-
-        private static string? ColorOf(HtmlTag tag)
-        {
-            if (tag["color"] is { } color) return color;
-            if (tag["style"] is not { } css) return null;
-            foreach (var declaration in css.Split(';'))
-            {
-                int colon = declaration.IndexOf(':');
-                if (colon > 0 && declaration.AsSpan(0, colon).Trim().Equals("color", StringComparison.OrdinalIgnoreCase))
-                    return declaration[(colon + 1)..].Trim();
-            }
-            return null;
-        }
     }
 }

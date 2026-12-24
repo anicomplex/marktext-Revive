@@ -5,14 +5,12 @@ using MarkText.Revive.Core.Text;
 namespace MarkText.Revive.Core.IO;
 
 /// <summary>A tab as it is kept between runs. Unsaved text lives in a draft file named after <paramref name="Id"/>.</summary>
-public sealed record SessionTab(string Id, string? Path, string? Title, FileFormat Format, bool HasDraft, int Caret, double Scroll, DiskBaseline Baseline, bool IsPinned = false);
+public sealed record SessionTab(string Id, string? Path, string? Title, FileFormat Format, bool HasDraft, int Caret, double Scroll, DiskBaseline Baseline, int Anchor = -1, bool IsReadOnly = false);
 
-public sealed record WindowState(double Left, double Top, double Width, double Height, bool IsMaximized);
+public sealed record WindowPlacement(double Left, double Top, double Width, double Height, bool IsMaximized);
 
-public sealed record Session(IReadOnlyList<SessionTab> Tabs, int Active, string? Folder, WindowState? Window)
-{
-    public static Session Empty { get; } = new([], -1, null, null);
-}
+/// <summary>One window with its tabs and the folders in its sidebar.</summary>
+public sealed record Session(IReadOnlyList<SessionTab> Tabs, int Active, IReadOnlyList<string> Folders, WindowPlacement? Window);
 
 /// <summary>
 /// Keeps open tabs and unsaved text on disk. Drafts are written while the user works, so a crash loses at most the last
@@ -26,26 +24,29 @@ public sealed class SessionStore(string folder)
 
     private string DraftPath(string id) => Path.Combine(_drafts, id + ".draft");
 
-    public Session Load()
+    public IReadOnlyList<Session> Load()
     {
         lock (_lock)
         {
-            Session session;
-            try { session = File.Exists(_session) ? JsonSerializer.Deserialize<Session>(File.ReadAllBytes(_session)) ?? Session.Empty : Session.Empty; }
-            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { session = Session.Empty; }
+            List<Session> windows;
+            try { windows = File.Exists(_session) ? JsonSerializer.Deserialize<List<Session>>(File.ReadAllBytes(_session)) ?? [] : []; }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { windows = []; }
             // Drafts the session does not mention stem from a crash between two writes. They are offered as tabs, never dropped.
-            var known = session.Tabs.Select(static t => t.Id).ToHashSet();
+            var known = windows.SelectMany(static w => w.Tabs).Select(static t => t.Id).ToHashSet();
             var orphans = new List<SessionTab>();
             if (Directory.Exists(_drafts))
                 foreach (string file in Directory.EnumerateFiles(_drafts, "*.draft"))
                     if (!known.Contains(Path.GetFileNameWithoutExtension(file)) && ReadDraft(Path.GetFileNameWithoutExtension(file)) is { } draft) orphans.Add(draft.Tab);
-            return orphans.Count == 0 ? session : session with { Tabs = [.. session.Tabs, .. orphans] };
+            if (orphans.Count == 0) return windows;
+            if (windows.Count == 0) return [new Session(orphans, 0, [], null)];
+            windows[0] = windows[0] with { Tabs = [.. windows[0].Tabs, .. orphans] };
+            return windows;
         }
     }
 
-    public void Save(Session session)
+    public void Save(IReadOnlyList<Session> windows)
     {
-        lock (_lock) TextFile.WriteAtomic(_session, JsonSerializer.SerializeToUtf8Bytes(session));
+        lock (_lock) TextFile.WriteAtomic(_session, JsonSerializer.SerializeToUtf8Bytes(windows));
     }
 
     public void SaveDraft(SessionTab tab, Rope text)
@@ -88,6 +89,7 @@ public sealed class RecentList(string path)
     private List<string>? _items;
 
     public IReadOnlyList<string> Items => _items ??= Read();
+    public event Action? Changed;
 
     private List<string> Read()
     {
@@ -110,5 +112,6 @@ public sealed class RecentList(string path)
         try { TextFile.WriteAtomic(path, JsonSerializer.SerializeToUtf8Bytes(items)); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+        Changed?.Invoke();
     }
 }
