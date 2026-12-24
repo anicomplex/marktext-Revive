@@ -7,5 +7,7 @@
     <Project Path="tests/MarkText.Revive.UiTests/MarkText.Revive.UiTests.csproj" />
     <Project Path="tests/MarkText.Revive.Tests/MarkText.Revive.Tests.csproj" />
   </Folder>
-
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/MarkText.Revive.Benchmarks/MarkText.Revive.Benchmarks.csproj" />
+  </Folder>
 </Solution>

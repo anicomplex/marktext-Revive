@@ -1,0 +1,106 @@
+name: MarkText Revive (Windows)
+
+on:
+  push:
+    branches: [feature/windows-native-rewrite, develop]
+    paths: ['src/**', 'tests/**', 'benchmarks/**', 'packaging/**', 'Directory.Build.props', 'global.json', 'MarkText.Revive.slnx', '.github/workflows/revive-windows.yml']
+    tags: ['revive-v*']
+  pull_request:
+    paths: ['src/**', 'tests/**', 'benchmarks/**', 'packaging/**', 'Directory.Build.props', 'global.json', 'MarkText.Revive.slnx', '.github/workflows/revive-windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: revive-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+  POWERSHELL_TELEMETRY_OPTOUT: 1
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  test:
+    name: Build and test
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Restore
+        run: dotnet restore MarkText.Revive.slnx
+      - name: Build
+        run: dotnet build MarkText.Revive.slnx -c Release --no-restore
+      - name: Unit tests
+        run: dotnet test tests/MarkText.Revive.Tests/MarkText.Revive.Tests.csproj -c Release --no-build --logger "trx;LogFileName=unit.trx" --results-directory TestResults
+      - name: Integration tests
+        run: |
+          Set-DisplayResolution -Width 1600 -Height 1000 -Force -ErrorAction SilentlyContinue
+          & (Get-ChildItem tests/MarkText.Revive.UiTests/bin/Release -Recurse -Filter MarkText.Revive.UiTests.exe | Select-Object -First 1).FullName --shots TestResults/pictures
+          if ($LASTEXITCODE -ne 0) { throw 'Integration tests failed' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: test-results
+          path: TestResults
+
+  package:
+    name: Package (${{ matrix.arch }})
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x64, arm64]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Install NSIS
+        run: if (-not (Test-Path "${env:ProgramFiles(x86)}/NSIS/makensis.exe")) { choco install nsis -y --no-progress }
+      - name: Build installer and portable archive
+        run: ./packaging/windows/build.ps1 -Arch ${{ matrix.arch }}
+      - name: Install, start, update and uninstall
+        if: matrix.arch == 'x64'
+        run: ./packaging/windows/verify.ps1
+      - uses: actions/upload-artifact@v7
+        with:
+          name: MarkText-Revive-${{ matrix.arch }}
+          path: |
+            artifacts/MarkText-Revive-Setup-${{ matrix.arch }}.exe
+            artifacts/MarkText-Revive-Portable-${{ matrix.arch }}.zip
+          if-no-files-found: error
+
+  benchmark:
+    name: Performance
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: test
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      # As it is shipped: compiled ahead of time and with its own runtime.
+      - name: Publish
+        run: |
+          dotnet publish src/MarkText.Revive/MarkText.Revive.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -o out/app
+          dotnet publish benchmarks/MarkText.Revive.Benchmarks/MarkText.Revive.Benchmarks.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out/benchmarks
+      - name: Measure
+        run: |
+          out/benchmarks/MarkTextReviveBenchmarks.exe --app out/app/MarkTextRevive.exe --output benchmark-results
+          if ($LASTEXITCODE -ne 0) { throw 'The benchmarks failed' }
+          Get-Content benchmark-results/*.md | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: benchmark-results
+          path: benchmark-results
