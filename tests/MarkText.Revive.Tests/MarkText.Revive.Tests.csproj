@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>MarkText.Revive.Tests</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.0.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/MarkText.Revive.Core/MarkText.Revive.Core.csproj" />
+    <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Data/**" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Fixtures of the original engine double as regression data for the rewrite. -->
+    <None Include="../../packages/muya/test/spec/fixtures/**" LinkBase="Data/muya" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../packages/desktop/test/unit/data/**" LinkBase="Data/desktop" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

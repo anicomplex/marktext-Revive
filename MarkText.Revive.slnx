@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/MarkText.Revive.Core/MarkText.Revive.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/MarkText.Revive.Tests/MarkText.Revive.Tests.csproj" />
+  </Folder>
+</Solution>

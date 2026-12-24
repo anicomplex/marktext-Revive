@@ -22,3 +22,15 @@ playwright-report/
 .codex/
 .agents/
 .agent/
+
+# Native Windows application (.NET)
+/src/**/bin/
+/src/**/obj/
+/tests/**/bin/
+/tests/**/obj/
+/benchmarks/**/bin/
+/benchmarks/**/obj/
+/artifacts/
+TestResults/
+*.user
+.vs/
