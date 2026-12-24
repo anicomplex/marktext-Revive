@@ -1,0 +1,13 @@
+{
+  "loadRemoteImages": false,
+  "recentLimit": 20,
+  "sideBarVisible": false,
+  "sideBarWidth": 280,
+  "sideBarPanel": "files",
+  "tabBarVisible": false,
+  "typewriter": false,
+  "focus": false,
+  "wordCount": "word",
+  "imageFolderPath": "",
+  "pdfPageSize": "A4"
+}

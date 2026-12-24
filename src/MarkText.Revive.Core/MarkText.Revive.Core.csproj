@@ -1,13 +1,29 @@
 <Project Sdk="Microsoft.NET.Sdk">
+
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>MarkText.Revive.Core</RootNamespace>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>false</IsAotCompatible>
   </PropertyGroup>
+
+  <!-- Defaults, translations and themes are shared with the original application instead of being copied. -->
+  <PropertyGroup>
+    <OriginalDesktop>$(MSBuildThisFileDirectory)../../packages/desktop/</OriginalDesktop>
+    <OriginalAssets>$(OriginalDesktop)src/renderer/src/assets/</OriginalAssets>
+  </PropertyGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="Resources/*" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="$(OriginalDesktop)static/preference.json" LogicalName="preference.json" Link="Resources/preference.json" />
+    <EmbeddedResource Include="$(OriginalDesktop)static/locales/*.json" LogicalName="locale.%(Filename).json" WithCulture="false" Link="Resources/locales/%(Filename).json" />
+    <EmbeddedResource Include="$(OriginalAssets)themes/*.theme.css" LogicalName="theme.%(Filename)%(Extension)" Link="Resources/themes/%(Filename).css" />
+    <EmbeddedResource Include="$(OriginalAssets)themes/prismjs/*.theme.css" LogicalName="prism.%(Filename)%(Extension)" Link="Resources/prism/%(Filename).css" />
+    <EmbeddedResource Include="$(OriginalAssets)themes/export/*.theme.css" LogicalName="export.%(Filename)%(Extension)" Link="Resources/export/%(Filename).css" />
+    <EmbeddedResource Include="$(OriginalAssets)styles/index.css" LogicalName="theme.index.css" Link="Resources/themes/index.css" />
   </ItemGroup>
+
   <ItemGroup>
     <InternalsVisibleTo Include="MarkText.Revive.Tests" />
   </ItemGroup>
+
 </Project>

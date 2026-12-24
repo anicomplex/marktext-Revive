@@ -1,0 +1,525 @@
+[plaintext Plain text]
+alias=text txt plain
+flags=nofunctions
+[c C]
+alias=h
+keywords=auto break case const continue default do else enum extern for goto if inline register restrict return signed sizeof static struct switch typedef union unsigned volatile while _Alignas _Atomic _Bool _Generic _Noreturn _Static_assert _Thread_local
+types=void char short int long float double size_t ssize_t ptrdiff_t int8_t int16_t int32_t int64_t uint8_t uint16_t uint32_t uint64_t uintptr_t intptr_t bool FILE
+constants=true false NULL
+line=//
+block=/*…*/
+strings="…" '…'…c
+flags=preprocessor
+[cpp C++]
+alias=c++ cc cxx hpp hxx
+base=c
+keywords=alignas alignof and and_eq asm bitand bitor catch class compl concept consteval constexpr constinit const_cast co_await co_return co_yield decltype delete dynamic_cast explicit export final friend import module mutable namespace new noexcept not not_eq operator or or_eq override private protected public reinterpret_cast requires static_assert static_cast template this thread_local throw try typeid typename using virtual xor xor_eq
+types=wchar_t char8_t char16_t char32_t string vector map set unordered_map
+constants=nullptr
+line=//
+block=/*…*/
+strings="…" '…'…c R"(…)"…mr
+flags=preprocessor
+[csharp C#]
+alias=cs c# dotnet
+keywords=abstract as async await base break case catch checked class const continue default delegate do else enum event explicit extern file finally fixed for foreach from get global goto group if implicit in init interface internal into is join let lock nameof namespace new not notnull operator orderby out override params partial private protected public readonly record ref remove required return scoped sealed select set sizeof stackalloc static struct switch this throw try typeof unchecked unmanaged unsafe using value var virtual volatile when where while with yield
+types=bool byte char decimal double dynamic float int long nint nuint object sbyte short string uint ulong ushort void
+constants=true false null
+line=//
+block=/*…*/
+strings="…" '…'…c @"…"…mr """…"""…mr
+flags=preprocessor classnames
+[java Java]
+keywords=abstract assert break case catch class const continue default do else enum exports extends final finally for goto if implements import instanceof interface module native new non-sealed open opens package permits private protected provides public record requires return sealed static strictfp super switch synchronized this throw throws to transient transitive try uses var volatile while with yield
+types=boolean byte char double float int long short void
+constants=true false null
+line=//
+block=/*…*/
+strings="…" '…'…c """…"""…m
+flags=decorators classnames
+[kotlin Kotlin]
+alias=kt kts
+keywords=abstract actual annotation as break by catch class companion const constructor continue crossinline data delegate do dynamic else enum expect external final finally for fun get if import in infix init inline inner interface internal is lateinit noinline object open operator out override package private protected public reified return sealed set super suspend tailrec this throw to try typealias typeof val var vararg when where while
+constants=true false null
+line=//
+block=/*…*/…n
+strings="…" '…'…c """…"""…mr
+flags=decorators classnames
+[scala Scala]
+keywords=abstract case catch class def derives do else end enum export extends extension final finally for forSome given if implicit import inline lazy match new object opaque open override package private protected return sealed self super then this throw trait transparent try type using val var while with yield
+constants=true false null
+line=//
+block=/*…*/…n
+strings="…" """…"""…mr '…'…c
+flags=decorators classnames
+[swift Swift]
+keywords=actor any as associatedtype async await borrowing break case catch class consuming continue convenience default defer deinit didSet do dynamic else enum extension fallthrough fileprivate final for func get guard if import in indirect infix init inout internal is isolated lazy let mutating nonisolated nonmutating open operator optional override postfix precedencegroup prefix private protocol public repeat required rethrows return self Self set some static struct subscript super switch throw throws try typealias unowned var weak where while willSet
+constants=true false nil
+line=//
+block=/*…*/…n
+strings="…" """…"""…m
+flags=decorators classnames preprocessor
+[objectivec Objective-C]
+alias=objc objective-c mm
+base=c
+keywords=@interface @implementation @end @property @synthesize @protocol @class @selector @autoreleasepool @try @catch @finally @throw @import id self super in out nonatomic strong weak copy assign retain
+types=NSString NSArray NSDictionary NSInteger NSUInteger CGFloat BOOL
+constants=YES NO nil
+line=//
+block=/*…*/
+strings="…" @"…" '…'…c
+flags=preprocessor classnames
+[go Go]
+alias=golang
+keywords=break case chan const continue default defer else fallthrough for func go goto if import interface map package range return select struct switch type var
+builtins=append cap clear close complex copy delete imag len make max min new panic print println real recover
+types=any bool byte comparable complex64 complex128 error float32 float64 int int8 int16 int32 int64 rune string uint uint8 uint16 uint32 uint64 uintptr
+constants=true false nil iota
+line=//
+block=/*…*/
+strings="…" '…'…c `…`…mr
+[rust Rust]
+alias=rs
+keywords=as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait type union unsafe use where while macro_rules
+types=bool char f32 f64 i8 i16 i32 i64 i128 isize str u8 u16 u32 u64 u128 usize
+constants=true false
+line=//
+block=/*…*/…n
+strings="…"…m r"…"…mr r#"…"#…mr
+flags=classnames
+[javascript JavaScript]
+alias=js mjs cjs node
+keywords=as async await break case catch class const continue debugger default delete do else export extends finally for from function get if import in instanceof let new of return set static super switch this throw try typeof var void while with yield
+constants=true false null undefined NaN Infinity
+line=//
+block=/*…*/
+strings="…" '…' `…`…m
+ident=$
+flags=regex classnames decorators jsx
+[jsx React JSX]
+base=javascript
+line=//
+block=/*…*/
+strings="…" '…' `…`…m
+ident=$
+flags=regex classnames decorators jsx
+[typescript TypeScript]
+alias=ts mts cts
+base=javascript
+keywords=abstract accessor any asserts declare enum implements infer interface is keyof module namespace override private protected public readonly require satisfies type unique
+types=bigint boolean never number object string symbol unknown
+line=//
+block=/*…*/
+strings="…" '…' `…`…m
+ident=$
+flags=regex classnames decorators
+[tsx React TSX]
+base=typescript
+line=//
+block=/*…*/
+strings="…" '…' `…`…m
+ident=$
+flags=regex classnames decorators jsx
+[json JSON]
+alias=jsonc json5 webmanifest
+constants=true false null
+line=//
+block=/*…*/
+strings="…" '…'
+flags=keys nofunctions
+[python Python]
+alias=py python3 gyp
+keywords=and as assert async await break case class continue def del elif else except finally for from global if import in is lambda match nonlocal not or pass raise return try type while with yield
+builtins=abs all any bin bool bytearray bytes callable chr classmethod compile complex dict dir divmod enumerate eval exec filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len list locals map max memoryview min next object oct open ord pow print property range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip __import__
+constants=True False None
+line=#
+strings="""…"""…m '''…'''…m "…" '…' f"…" f'…' r"…"…r r'…'…r b"…"
+flags=decorators
+[ruby Ruby]
+alias=rb gemspec
+keywords=alias and begin BEGIN break case class def defined? do else elsif end END ensure extend for if in include module new next not or prepend private protected public raise redo require require_relative rescue retry return self super then undef unless until when while yield attr_accessor attr_reader attr_writer
+constants=true false nil
+line=#
+block==begin…=end
+strings="…" '…' `…`
+ident=?!@$
+flags=regex classnames
+[php PHP]
+keywords=abstract and array as break callable case catch class clone const continue declare default do echo else elseif empty enddeclare endfor endforeach endif endswitch endwhile enum eval exit extends final finally fn for foreach function global goto if implements include include_once instanceof insteadof interface isset list match namespace new or print private protected public readonly require require_once return static switch throw trait try unset use var while xor yield
+types=bool int float string object mixed void never iterable
+constants=true false null TRUE FALSE NULL
+line=// #
+block=/*…*/
+strings="…"…m '…'…m
+flags=variables classnames
+[perl Perl]
+alias=pl pm
+keywords=and cmp continue do else elsif eq for foreach ge given gt if last le local lt my ne next no not or our package redo require return state sub unless until use when while x xor
+builtins=chomp chop chr close defined delete die each eval exists grep join keys length map open ord pop print printf push ref reverse say scalar shift sort splice split sprintf substr uc lc unshift values warn
+line=#
+block==pod…=cut
+strings="…"…m '…'…m `…`
+flags=variables regex
+[lua Lua]
+keywords=and break do else elseif end for function goto if in local not or repeat return then until while
+builtins=assert error getmetatable ipairs next pairs pcall print rawequal rawget rawset require select setmetatable tonumber tostring type xpcall
+constants=true false nil
+line=--
+block=--[[…]]
+strings="…" '…' [[…]]…mr
+[r R]
+keywords=break else for function if in next repeat return while
+constants=TRUE FALSE NULL NA NaN Inf T F
+line=#
+strings="…"…m '…'…m
+ident=.
+[julia Julia]
+alias=jl
+keywords=abstract baremodule begin break catch const continue do else elseif end export finally for function global if import in isa let local macro module mutable primitive quote return struct try type using where while
+constants=true false nothing missing pi
+line=#
+block=#=…=#…n
+strings="…" """…"""…m '…'…c
+ident=!
+flags=decorators classnames
+[matlab MATLAB]
+alias=octave
+keywords=break case catch classdef continue else elseif end for function global if methods otherwise parfor persistent properties return switch try while
+constants=true false inf nan pi eps
+line=% #
+block=%{…%}
+strings="…" '…'…r
+[haskell Haskell]
+alias=hs
+keywords=case class data default deriving do else family forall foreign if import in infix infixl infixr instance let module newtype of qualified then type where
+constants=True False Nothing
+line=--
+block={-…-}…n
+strings="…" '…'…c
+ident='
+flags=classnames nofunctions
+[ocaml OCaml]
+alias=ml
+keywords=and as assert begin class constraint do done downto else end exception external for fun function functor if in include inherit initializer lazy let match method module mutable new nonrec object of open or private rec sig struct then to try type val virtual when while with
+constants=true false None
+block=(*…*)…n
+strings="…"…m
+ident='
+flags=classnames nofunctions
+[fsharp F#]
+alias=fs f#
+keywords=abstract and as assert async base begin class default delegate do done downcast downto elif else end exception extern finally for fun function global if in inherit inline interface internal lazy let match member module mutable namespace new not null of open or override private public rec return select static struct then to try type upcast use val void when while with yield
+types=bool byte char decimal double float int int64 list option seq string unit
+constants=true false None
+line=//
+block=(*…*)…n
+strings="…"…m """…"""…mr '…'…c
+flags=preprocessor classnames nofunctions
+[elm Elm]
+keywords=alias as case else exposing if import in let module of port then type where
+constants=True False Nothing
+line=--
+block={-…-}…n
+strings="…" """…"""…m '…'…c
+flags=classnames nofunctions
+[elixir Elixir]
+alias=ex exs
+keywords=after alias and case catch cond def defdelegate defexception defguard defimpl defmacro defmodule defp defprotocol defstruct do else end fn for if import in not or quote raise receive require rescue try unless unquote use when with
+constants=true false nil
+line=#
+strings="…" """…"""…m '…'
+ident=?!
+flags=decorators classnames
+[erlang Erlang]
+alias=erl
+keywords=after and andalso begin case catch cond div end fun if let of or orelse receive rem try when xor
+constants=true false undefined ok error
+line=%
+strings="…"…m '…'
+flags=classnames
+[clojure Clojure]
+alias=clj cljs edn
+keywords=def defn defn- defmacro defmethod defmulti defprotocol defrecord deftype do fn if if-let let letfn loop ns quote recur require throw try catch when when-let when-not cond case for doseq
+constants=true false nil
+line=;
+strings="…"…m
+ident=-!?*+<>=/:.
+flags=nofunctions
+[lisp Lisp]
+alias=elisp emacs-lisp scheme racket common-lisp
+keywords=and begin cond define defmacro defparameter defun defvar do else if lambda let let* letrec loop or progn quote set! setf setq unless when while
+constants=t nil #t #f
+line=;
+block=#|…|#…n
+strings="…"…m
+ident=-!?*+<>=/:.#
+flags=nofunctions
+[dart Dart]
+keywords=abstract as assert async await base break case catch class const continue covariant default deferred do else enum export extends extension external factory final finally for get hide if implements import in interface is late library mixin new of on operator part required rethrow return sealed set show static super switch sync this throw try typedef var when while with yield
+types=bool double dynamic int num void
+constants=true false null
+line=//
+block=/*…*/…n
+strings="…" '…' '''…'''…m """…"""…m
+flags=decorators classnames
+[groovy Groovy]
+alias=gradle
+base=java
+keywords=as def in it trait
+line=//
+block=/*…*/
+strings="…" '…' '''…'''…m """…"""…m
+flags=decorators classnames
+[zig Zig]
+keywords=align allowzero and anyframe anytype asm async await break callconv catch comptime const continue defer else enum errdefer error export extern fn for if inline noalias nosuspend opaque or orelse packed pub resume return struct suspend switch test threadlocal try union unreachable usingnamespace var volatile while
+types=bool f16 f32 f64 i8 i16 i32 i64 isize type u8 u16 u32 u64 usize void
+constants=true false null undefined
+line=//
+strings="…" '…'…c
+flags=decorators
+[nim Nim]
+keywords=addr and as asm bind block break case cast concept const continue converter defer discard distinct div do elif else end enum except export finally for from func if import in include interface is isnot iterator let macro method mixin mod nil not notin object of or out proc ptr raise ref return shl shr static template try tuple type using var when while xor yield
+types=bool char float int int8 int16 int32 int64 string uint void
+constants=true false nil
+line=#
+block=#[…]#…n
+strings="…" """…"""…mr '…'…c
+[solidity Solidity]
+alias=sol
+keywords=abstract as assembly break case catch constant constructor continue contract default delete do else emit enum event external fallback for function if immutable import indexed interface internal is library mapping memory modifier new override payable pragma private public pure receive require return returns revert storage struct switch throw try type unchecked using view virtual while calldata
+types=address bool bytes bytes32 int int256 string uint uint8 uint256
+constants=true false
+line=//
+block=/*…*/
+strings="…" '…'
+flags=classnames
+[glsl GLSL]
+alias=hlsl wgsl shader
+base=c
+keywords=attribute uniform varying in out inout layout precision highp mediump lowp discard cbuffer flat smooth fn let var
+types=vec2 vec3 vec4 mat2 mat3 mat4 sampler2D samplerCube float2 float3 float4 float4x4 ivec2 ivec3 ivec4
+line=//
+block=/*…*/
+strings="…"
+flags=preprocessor
+[verilog Verilog]
+alias=systemverilog sv v
+keywords=always always_comb always_ff always_latch and assign begin case default else end endcase endfunction endgenerate endmodule endtask for forever function generate genvar if initial inout input integer interface localparam logic module negedge or output parameter posedge reg repeat struct task typedef while wire
+line=//
+block=/*…*/
+strings="…"
+ident=$
+[vhdl VHDL]
+keywords=abs access after alias all and architecture array assert attribute begin block body buffer bus case component configuration constant disconnect downto else elsif end entity exit file for function generate generic group guarded if impure in inertial inout is label library linkage literal loop map mod nand new next nor not null of on open or others out package port postponed procedure process pure range record register reject rem report return rol ror select severity signal shared sla sll sra srl subtype then to transport type unaffected units until use variable wait when while with xnor xor
+line=--
+strings="…"
+flags=ignorecase
+[pascal Pascal]
+alias=delphi objectpascal
+keywords=and array as asm begin case class const constructor destructor dispinterface div do downto else end except exports file finalization finally for function goto if implementation in inherited initialization inline interface is label library mod nil not object of or out packed procedure program property raise record repeat resourcestring set shl shr string then threadvar to try type unit until uses var while with xor private public protected published override virtual
+constants=true false
+line=//
+block={…} (*…*)
+strings='…'…r
+flags=ignorecase
+[fortran Fortran]
+alias=f90 f95
+keywords=allocatable allocate call case character close complex contains continue cycle deallocate dimension do else elseif end enddo endif exit function goto if implicit in inout integer intent interface intrinsic kind logical module none only open optional out parameter pointer print private procedure program public pure read real recursive result return save select stop subroutine target then type use where while write
+line=!
+strings="…"…r '…'…r
+flags=ignorecase
+[vbnet Visual Basic]
+alias=vb vba visual-basic vbscript
+keywords=addhandler addressof alias and andalso as byref byval call case catch class const continue declare default delegate dim directcast do each else elseif end enum erase error event exit finally for friend function get gettype global gosub goto handles if implements imports in inherits interface is isnot let lib like loop me mod module mustinherit mustoverride mybase myclass namespace narrowing new next not notinheritable notoverridable of on operator option optional or orelse overloads overridable overrides paramarray partial private property protected public raiseevent readonly redim rem removehandler resume return select set shadows shared static step stop structure sub synclock then throw to try trycast typeof using wend when while widening with withevents writeonly xor
+types=boolean byte char date decimal double integer long object sbyte short single string uinteger ulong ushort
+constants=true false nothing
+line='
+strings="…"…r
+flags=ignorecase
+[assembly Assembly]
+alias=asm nasm asm6502 armasm
+keywords=mov add sub mul imul div idiv inc dec cmp test jmp je jne jz jnz jg jge jl jle ja jb call ret push pop lea and or xor not neg shl shr sar nop int syscall section segment global extern db dw dd dq resb resw resd resq equ times ldr str bl b bx
+line=; //
+strings="…" '…'
+ident=.%
+flags=ignorecase nofunctions
+[bash Shell]
+alias=sh shell zsh ksh console shell-session
+keywords=break case continue coproc do done elif else esac export fi for function if in local readonly return select then until while declare typeset
+builtins=alias apt awk basename bg bind cat cd chmod chown cp curl cut date dd df diff dirname dotnet du echo env eval exec exit fg find git grep head hostname jobs kill less ln ls make mkdir more mv node npm passwd pnpm printf ps pwd pip python read rm rmdir rsync sed set shift sleep sort source ssh sudo tail tar tee test time touch trap true type ulimit umask unalias uniq unset unzip vi vim wait wc wget which xargs yarn zip
+constants=true false
+line=#
+strings="…"…m '…'…mr
+ident=-
+flags=variables nofunctions
+[powershell PowerShell]
+alias=ps1 pwsh ps
+keywords=begin break catch class continue data define do dynamicparam else elseif end exit filter finally for foreach from function hidden if in inlinescript parallel param process return static switch throw trap try until using while workflow -eq -ne -gt -ge -lt -le -like -notlike -match -notmatch -and -or -not -contains -in -is -as -join -split -replace
+line=#
+block=<#…#>
+strings="…"…m '…'…mr @"…"@…m
+ident=-
+flags=variables ignorecase nofunctions
+[batch Batch]
+alias=bat cmd dos
+keywords=call choice cls copy defined del dir do echo else endlocal equ errorlevel exist exit for geq goto gtr if in leq lss md mkdir move neq nul not pause rd ren rmdir set setlocal shift start title type xcopy
+line=rem ::
+strings="…"…r
+flags=ignorecase nofunctions
+[sql SQL]
+alias=mysql postgresql postgres sqlite tsql plsql
+keywords=add all alter and any as asc auto_increment begin between by cascade case check column commit constraint create cross database declare default delete desc distinct do drop else end escape except exec execute exists explain fetch for foreign from full function grant group having if in index inner insert intersect into is join key left like limit merge natural not offset on or order outer over partition primary procedure references replace returning returns revoke right rollback row rows select set table temporary then to top transaction trigger truncate union unique update use using values view when where while with
+types=bigint binary bit blob boolean char date datetime decimal double enum float int integer json nchar numeric nvarchar real serial smallint text time timestamp tinyint uuid varbinary varchar
+constants=true false null
+line=-- #
+block=/*…*/
+strings='…'…mr "…" `…`
+flags=ignorecase
+[graphql GraphQL]
+alias=gql
+keywords=directive enum extend fragment implements input interface mutation on query repeatable scalar schema subscription type union
+types=Boolean Float ID Int String
+constants=true false null
+line=#
+strings="…" """…"""…mr
+ident=$
+flags=decorators classnames nofunctions
+[protobuf Protocol Buffers]
+alias=proto
+keywords=enum extend extensions import message oneof option optional package public repeated required reserved returns rpc service stream syntax to
+types=bool bytes double fixed32 fixed64 float int32 int64 map sfixed32 sfixed64 sint32 sint64 string uint32 uint64
+constants=true false
+line=//
+block=/*…*/
+strings="…" '…'
+flags=classnames
+[css CSS]
+kind=css
+block=/*…*/
+strings="…" '…'
+[scss SCSS]
+alias=sass less stylus
+kind=css
+line=//
+block=/*…*/
+strings="…" '…'
+[html HTML]
+alias=htm xhtml markup vue svelte astro handlebars hbs ejs
+kind=markup
+[xml XML]
+alias=xsd xsl xslt svg mathml rss atom plist xaml csproj ssml
+kind=markup
+[markdown Markdown]
+alias=md mdx mkd
+kind=markdown
+[yaml YAML]
+alias=yml
+kind=yaml
+constants=true false null yes no on off
+[toml TOML]
+kind=ini
+constants=true false
+[ini INI]
+alias=properties conf cfg editorconfig env dotenv
+kind=ini
+constants=true false
+[docker Dockerfile]
+alias=dockerfile
+keywords=add arg as cmd copy entrypoint env expose from healthcheck label maintainer onbuild run shell stopsignal user volume workdir
+line=#
+strings="…" '…'
+flags=ignorecase variables nofunctions
+[makefile Makefile]
+alias=make mk
+keywords=define else endef endif export ifdef ifeq ifndef ifneq include override unexport vpath
+line=#
+strings="…" '…'
+flags=variables nofunctions
+[cmake CMake]
+keywords=and break continue else elseif endforeach endfunction endif endmacro endwhile foreach function if in macro not or return while
+line=#
+block=#[[…]]
+strings="…"…m
+flags=ignorecase variables
+[nginx nginx]
+keywords=events http server location upstream listen server_name root index proxy_pass proxy_set_header return rewrite include if set try_files error_page access_log error_log ssl_certificate ssl_certificate_key add_header worker_processes worker_connections gzip
+constants=on off
+line=#
+strings="…" '…'
+flags=variables nofunctions
+[vim Vim script]
+alias=viml
+keywords=augroup autocmd call command else elseif endfor endfunction endif endwhile execute finish for function if in let map nmap nnoremap noremap return set silent source syntax unlet vmap while
+line="
+strings='…'…r
+[latex LaTeX]
+alias=tex math katex context
+kind=latex
+[diff Diff]
+alias=patch
+kind=diff
+[git Git]
+alias=gitcommit
+kind=diff
+[http HTTP]
+kind=http
+[regex Regular expression]
+flags=nofunctions
+[csv CSV]
+strings="…"…mr
+flags=nofunctions
+[dot Graphviz DOT]
+alias=graphviz gv
+keywords=digraph edge graph node strict subgraph
+line=//
+block=/*…*/
+strings="…"…m
+flags=nofunctions
+[mermaid Mermaid]
+keywords=graph flowchart subgraph end direction sequenceDiagram participant actor as activate deactivate note over loop alt else opt par and critical break rect autonumber classDiagram class stateDiagram stateDiagram-v2 state erDiagram gantt title section dateFormat axisFormat pie showData journey gitGraph commit branch checkout merge mindmap timeline quadrantChart xychart-beta sankey-beta block-beta style classDef click linkStyle TD TB BT LR RL
+line=%%
+strings="…"
+ident=-
+flags=nofunctions
+[flowchart flowchart.js]
+keywords=start end operation condition subroutine inputoutput parallel yes no
+flags=nofunctions
+[sequence js-sequence]
+keywords=Title Participant Note left right of over
+line=#
+flags=nofunctions
+[plantuml PlantUML]
+alias=puml
+keywords=@startuml @enduml @startmindmap @endmindmap actor participant class interface enum package note left right of end activate deactivate skinparam title if then else endif while endwhile start stop
+line='
+strings="…"
+flags=nofunctions
+[vega-lite Vega-Lite]
+constants=true false null
+strings="…"
+flags=keys nofunctions
+[awk Awk]
+keywords=BEGIN END break continue delete do else exit for function getline if in next print printf return while
+line=#
+strings="…"
+flags=variables regex
+[tcl Tcl]
+keywords=break case catch continue default else elseif eval expr for foreach global if incr namespace package proc puts return set source switch upvar variable while
+line=#
+strings="…"…m
+flags=variables nofunctions
+[apacheconf Apache]
+alias=apache htaccess
+keywords=RewriteEngine RewriteRule RewriteCond Options Order Allow Deny Require AllowOverride DocumentRoot ServerName ErrorDocument Redirect Header
+constants=On Off
+line=#
+strings="…"
+flags=nofunctions
+[wasm WebAssembly]
+alias=wat
+keywords=module func param result local global memory table export import type call block loop if then else end br br_if return drop select
+line=;;
+block=(;…;)…n
+strings="…"
+ident=.$
+flags=nofunctions
