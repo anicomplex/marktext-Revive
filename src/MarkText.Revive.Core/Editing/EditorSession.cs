@@ -102,17 +102,24 @@ public sealed partial class EditorSession
         foreach (var unit in to)
         {
             int start = toStart + unit.Start, end = toStart + unit.End;
+            bool isEdited = false;
             if (change is { } edit)
             {
                 if (start >= edit.Offset + edit.InsertedLength && start > edit.Offset) (start, end) = (start - edit.Delta, end - edit.Delta);
-                else if (end >= edit.Offset) continue;
+                else if (end >= edit.Offset)
+                {
+                    end -= edit.Delta;
+                    if (start > edit.Offset || end < edit.Offset + edit.RemovedLength) continue;
+                    isEdited = true;
+                }
             }
             while (f < from.Length && fromStart + from[f].Start < start) f++;
             for (int i = f; i < from.Length && fromStart + from[i].Start == start; i++)
             {
                 var old = from[i];
-                if (old.View is null || old.Kind != unit.Kind || fromStart + old.End != end || old.Leaf.Kind != unit.Leaf.Kind) continue;
-                unit.View = old.View;
+                if (old.Kind != unit.Kind || fromStart + old.End != end || old.Leaf.Kind != unit.Leaf.Kind) continue;
+                if (!isEdited) unit.View ??= old.View;
+                unit.Replaced ??= old.View ?? old.Replaced;
                 break;
             }
         }

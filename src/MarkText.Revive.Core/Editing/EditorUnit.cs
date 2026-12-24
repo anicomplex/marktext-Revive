@@ -56,6 +56,9 @@ public sealed class EditorUnit
     /// <summary>Layout cache owned by the view.</summary>
     public object? View { get; set; }
 
+    /// <summary>Layout of the unit that this one replaces after an edit in it. Most of its lines can be used again.</summary>
+    public object? Replaced { get; set; }
+
     /// <summary>"```" directly followed by "```" has no line to put a caret on, so its fence unit takes the caret instead.</summary>
     public bool IsEditable => Kind != UnitKind.Preview && !(Kind == UnitKind.Code && Leaf is { Kind: BlockKind.CodeBlock, Lines.Count: 0 });
 
@@ -166,7 +169,7 @@ public static class UnitBuilder
             int next = line + 1 < text.LineCount ? text.LineStart(line + 1) - topStart : int.MaxValue;
             for (int from = at; ;)
             {
-                int to = end - from > EditorUnit.TextChunk ? CutAt(text, topStart, from, EditorUnit.TextChunk) : end;
+                int to = end - from <= EditorUnit.TextChunk * 3 / 2 ? end : CutAt(text, topStart, from);
                 units.Add(new EditorUnit(UnitKind.Source, leaf, [], from, to)
                 {
                     LineFrom = line, IsFirstOfLeaf = from == at, IsLastOfLeaf = to == end,
@@ -182,14 +185,37 @@ public static class UnitBuilder
         return [.. units];
     }
 
-    private static int CutAt(Rope text, int topStart, int from, int length)
+    /// <summary>
+    /// Where a long line is cut. The place follows from the characters around it, so that it stays between the same two
+    /// words while the text before it is edited. Everything below would have to be laid out again otherwise.
+    /// </summary>
+    private static int CutAt(Rope text, int topStart, int from)
     {
-        int cut = from + length;
-        Span<char> tail = stackalloc char[256];
-        text.CopyTo(topStart + cut - tail.Length, tail);
-        int space = tail.LastIndexOfAny(" ,.;，。；、！？");
-        if (space >= 0) return cut - tail.Length + space + 1;
-        return char.IsHighSurrogate(tail[^1]) ? cut - 1 : cut;
+        const int Context = 8, Reach = 1024;
+        Span<char> near = stackalloc char[2 * Reach];
+        int first = from + EditorUnit.TextChunk - Reach;
+        text.CopyTo(topStart + first, near);
+        (int Rank, uint Hash, int At) best = default;
+        for (int i = Context; i < near.Length; i++)
+        {
+            int rank = RankOf(near[i - 1], near[i]);
+            if (rank == 0 || rank < best.Rank) continue;
+            uint hash = 17;
+            foreach (char c in near.Slice(i - Context, Context)) hash = (hash ^ c) * 16777619;
+            if (rank > best.Rank || hash > best.Hash) best = (rank, hash, i);
+        }
+        if (best.Rank > 0) return first + best.At;
+        return first + Reach - (char.IsHighSurrogate(near[Reach - 1]) ? 1 : 0);
+
+        static int RankOf(char before, char after)
+        {
+            if (before == ' ') return after == ' ' ? 0 : 3;
+            if ("，。；、！？".Contains(before)) return IsHan(after) ? 3 : 0;
+            if (char.IsAsciiLetterOrDigit(before)) return char.IsAsciiLetterOrDigit(after) ? 1 : 0;
+            return IsHan(before) && IsHan(after) ? 2 : 0;
+        }
+
+        static bool IsHan(char c) => c is >= '\u4E00' and <= '\u9FFF';
     }
 
     private readonly struct State(List<EditorUnit> units, Rope text, int topStart)
@@ -297,7 +323,7 @@ public static class UnitBuilder
             }
             for (int from = start; from < end;)
             {
-                int to = end - from <= EditorUnit.TextChunk * 3 / 2 ? end : CutAt(text, topStart, from, EditorUnit.TextChunk);
+                int to = end - from <= EditorUnit.TextChunk * 3 / 2 ? end : CutAt(text, topStart, from);
                 units.Add(new EditorUnit(UnitKind.Text, block, containers, from, to) { IsFirstOfLeaf = from == start, IsLastOfLeaf = to == end });
                 from = to;
             }

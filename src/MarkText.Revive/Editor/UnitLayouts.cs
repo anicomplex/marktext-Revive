@@ -27,9 +27,16 @@ internal abstract class UnitLayout : IDisposable
     public bool IsStale { get; set; }
     public bool IsDisposed { get; private set; }
 
+    /// <summary>Set while text far below an edit still waits to be wrapped again.</summary>
+    public virtual bool IsUnfinished => false;
+
     public double Height { get; protected set; }
 
     public UnitVisual? Visual { get; set; }
+
+    /// <summary>Place in the list of layouts that may be given up, and how much this one weighs there.</summary>
+    public LinkedListNode<UnitLayout>? Measured { get; set; }
+    public virtual int Size => 100;
 
     public virtual bool DependsOnLinks => false;
 
@@ -85,8 +92,10 @@ internal sealed class TextUnitLayout : UnitLayout
         DependsOnLinks = text.Text.Contains('[');
     }
 
+    public override bool IsUnfinished => _flow.IsUnfinished;
     public TextFlow Flow => _flow;
     public Point Origin => _origin;
+    public override int Size => 100 + _text.Text.Length;
 
     /// <summary>How far long code lines are scrolled to the side.</summary>
     public Func<double>? ScrollX { get; init; }
@@ -185,6 +194,9 @@ internal sealed class TableRowLayout : UnitLayout
 
     public double TableWidth { get; private set; }
     public required double[] Columns { get; init; }
+    public required ColumnAlignment[] Alignments { get; init; }
+    public override bool IsUnfinished => _cells.Exists(static c => c.Flow.IsUnfinished);
+    public TextFlow? FlowAt(int column) => column < _cells.Count ? _cells[column].Flow : null;
 
     public void Add(TextFlow flow, UnitText text, Segment source)
     {

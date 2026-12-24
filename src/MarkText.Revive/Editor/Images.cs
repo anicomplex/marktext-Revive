@@ -159,6 +159,9 @@ internal sealed class ImageVisual : InlineVisual
     private readonly Palette _palette;
     private readonly FormattedText? _label;
 
+    public override bool LooksLike(InlineVisual other) =>
+        other is ImageVisual image && ReferenceEquals(image.Entry, Entry) && (image.Width, image.Height) == (Width, Height) && image._label?.Text == _label?.Text;
+
     public ImageVisual(Palette palette, ImageEntry entry, double maxWidth, double? width, double? height, string alt, string blockedText, double maxHeight = double.PositiveInfinity)
     {
         _palette = palette;

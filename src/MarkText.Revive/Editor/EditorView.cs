@@ -513,10 +513,15 @@ internal sealed partial class EditorView : FrameworkElement
         if (layout is null || !IsCurrent(layout, unit, block, blockLayout))
         {
             var before = layout;
-            layout = Create(block, unit, blockLayout);
+            // Pictures of the same block at another width or in other colors have no line in common.
+            var replaced = (before ?? unit.Replaced as UnitLayout) is { IsDisposed: false } known && known.Version == _version ? known : null;
+            layout = Create(block, unit, blockLayout, replaced);
             unit.View = layout;
-            _measured.Enqueue(layout);
-            before?.Dispose();
+            if (before is not null) Forget(before);
+            if (replaced is not null) Forget(replaced);
+            unit.Replaced = null;
+            layout.Measured = _measured.AddLast(layout);
+            _measuredSize += layout.Size;
         }
         if (Math.Abs(blockLayout.Heights[index] - layout.Height) > 0.01)
         {
@@ -624,10 +629,22 @@ internal sealed partial class EditorView : FrameworkElement
     }
 
     private DispatcherOperation? _idle;
+    private DispatcherOperation? _wrapping;
 
     /// <summary>Measures the units just below the viewport while nothing else happens, so scrolling finds them ready.</summary>
     private void ScheduleIdleWork()
     {
+        if (_placed.Exists(static p => p.Layout.IsUnfinished) && _wrapping is not { Status: DispatcherOperationStatus.Pending })
+        {
+            // Below the priority of input, so keys that wait go first.
+            _wrapping = Dispatcher.InvokeAsync(() =>
+            {
+                bool found = false;
+                foreach (var placed in _placed)
+                    if (placed.Layout.IsUnfinished) placed.Layout.IsStale = found = true;
+                if (found) Invalidate();
+            }, DispatcherPriority.Background);
+        }
         if (_idle is { Status: DispatcherOperationStatus.Pending } || _placed.Count == 0) return;
         _idle = Dispatcher.InvokeAsync(() =>
         {
@@ -645,18 +662,30 @@ internal sealed partial class EditorView : FrameworkElement
         }, DispatcherPriority.ApplicationIdle);
     }
 
-    private readonly Queue<UnitLayout> _measured = new();
+    private readonly LinkedList<UnitLayout> _measured = [];
+    private long _measuredSize;
+
+    private void Forget(UnitLayout layout)
+    {
+        if (layout.Measured is { } node)
+        {
+            _measured.Remove(node);
+            _measuredSize -= layout.Size;
+            layout.Measured = null;
+        }
+        layout.Dispose();
+        layout.Visual = null;
+    }
 
     /// <summary>Frees layouts that have not been on screen for a while. Their heights stay known.</summary>
     private void Trim()
     {
-        const int Keep = 1500;
-        for (int spare = _measured.Count - Keep; spare > 0; spare--)
+        const int Keep = 1500, KeepCharacters = 400_000;
+        for (var node = _measured.First; node is not null && (_measured.Count > Keep || _measuredSize > KeepCharacters);)
         {
-            var layout = _measured.Dequeue();
-            if (layout.IsDisposed) continue;
-            if (layout.Visual is { } visual && _shown.Contains(visual)) _measured.Enqueue(layout);
-            else layout.Dispose();
+            var layout = node.Value;
+            node = node.Next;
+            if (layout.Visual is not { } visual || !_shown.Contains(visual)) Forget(layout);
         }
     }
 }

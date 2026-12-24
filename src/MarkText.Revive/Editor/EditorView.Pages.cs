@@ -126,6 +126,7 @@ internal sealed partial class EditorView
             part.Unit.Unit.View = null;
         }
         _measured.Clear();
+        _measuredSize = 0;
     }
 
     /// <summary>Gives the view a size without showing it.</summary>

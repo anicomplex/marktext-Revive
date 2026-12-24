@@ -46,7 +46,7 @@ internal sealed partial class EditorView
         {
             case UnitKind.TableRow:
                 var columns = ColumnsOf(blockLayout.Leaf(unit.Leaf), unit.Leaf, origin, layout.Width);
-                return ReferenceEquals(((TableRowLayout)layout).Columns, columns);
+                return layout is TableRowLayout row && ReferenceEquals(row.Columns, columns) && (ReferenceEquals(row.Alignments, unit.Leaf.Alignments) || row.Alignments.AsSpan().SequenceEqual(unit.Leaf.Alignments));
             case UnitKind.Code when layout is TextUnitLayout code:
                 var state = blockLayout.Leaf(unit.Leaf);
                 PrepareHighlighter(state, unit.Leaf, origin);
@@ -58,7 +58,8 @@ internal sealed partial class EditorView
         }
     }
 
-    private UnitLayout Create(int block, EditorUnit unit, BlockLayout blockLayout)
+    /// <param name="replaced">Layout that the new one takes the place of, and may take lines from.</param>
+    private UnitLayout Create(int block, EditorUnit unit, BlockLayout blockLayout, UnitLayout? replaced)
     {
         int origin = Session.Markdown.StartOf(block);
         double width = WidthOf(unit);
@@ -80,9 +81,9 @@ internal sealed partial class EditorView
             case UnitKind.Preview:
                 return CreatePreview(blockLayout.Leaf(unit.Leaf), unit, origin, width, role);
             case UnitKind.TableRow:
-                return CreateRow(reference, blockLayout.Leaf(unit.Leaf), width, role, a, b, composition);
+                return CreateRow(reference, blockLayout.Leaf(unit.Leaf), width, role, a, b, composition, replaced as TableRowLayout);
             case UnitKind.Code:
-                return CreateCode(reference, blockLayout.Leaf(unit.Leaf), width, role, a, composition);
+                return CreateCode(reference, blockLayout.Leaf(unit.Leaf), width, role, a, composition, (replaced as TextUnitLayout)?.Flow);
         }
 
         var text = reference.TextIn(Session.Text);
@@ -111,7 +112,7 @@ internal sealed partial class EditorView
         {
             Wrap = true, Objects = CreateObject, Composition = composition,
             CompositionDisplay = composition is null ? 0 : projection.ToDisplay(text.FromSource(a)),
-        });
+        }, (replaced as TextUnitLayout)?.Flow);
         return new TextUnitLayout(flow, text, padding, bottom)
         {
             Version = _version, Width = width, BuiltStart = unit.Start, LinksVersion = Session.Markdown.LinksVersion, Role = role, Composition = composition,
@@ -172,7 +173,7 @@ internal sealed partial class EditorView
         Invalidate();
     }
 
-    private TextUnitLayout CreateCode(UnitRef reference, LeafState state, double width, TextRole role, int caret, Composition? composition)
+    private TextUnitLayout CreateCode(UnitRef reference, LeafState state, double width, TextRole role, int caret, Composition? composition, TextFlow? replaced)
     {
         var unit = reference.Unit;
         PrepareHighlighter(state, unit.Leaf, reference.Origin);
@@ -184,7 +185,7 @@ internal sealed partial class EditorView
         var flow = new TextFlow(Palette, projection, role, inner, new FlowOptions
         {
             Wrap = Palette.WrapCode, Composition = composition, CompositionDisplay = composition is null ? 0 : text.FromSource(caret),
-        });
+        }, replaced);
         state.WidestLine = Math.Max(state.WidestLine, flow.WidestLine);
         return new TextUnitLayout(flow, text, new Point(left, top), unit.IsLastOfLeaf ? CodePadding : 0)
         {
@@ -314,13 +315,13 @@ internal sealed partial class EditorView
         return _cellWidths[key] = ((float)total, (float)word);
     }
 
-    private TableRowLayout CreateRow(UnitRef reference, LeafState state, double width, TextRole role, int a, int b, Composition? composition)
+    private TableRowLayout CreateRow(UnitRef reference, LeafState state, double width, TextRole role, int a, int b, Composition? composition, TableRowLayout? replaced)
     {
         var unit = reference.Unit;
         var columns = ColumnsOf(state, unit.Leaf, reference.Origin, width);
         var row = new TableRowLayout(Palette, unit.LineFrom == 0, unit.IsLastOfLeaf)
         {
-            Columns = columns, Version = _version, Width = width, BuiltStart = unit.Start, LinksVersion = Session.Markdown.LinksVersion, Role = role, Composition = composition,
+            Columns = columns, Alignments = unit.Leaf.Alignments!, Version = _version, Width = width, BuiltStart = unit.Start, LinksVersion = Session.Markdown.LinksVersion, Role = role, Composition = composition,
         };
         int caretCell = a < 0 ? -1 : EditorSession.CellAt(reference, reference.Origin + a), anchorCell = b < 0 ? -1 : EditorSession.CellAt(reference, reference.Origin + b);
         for (int c = 0; c < Math.Min(columns.Length, unit.Row.Cells.Length); c++)
@@ -333,7 +334,7 @@ internal sealed partial class EditorView
             {
                 Wrap = true, Alignment = unit.Leaf.Alignments![c], Objects = CreateObject, Composition = composed,
                 CompositionDisplay = composed is null ? 0 : projection.ToDisplay(text.FromSource(a)),
-            }), text, segment);
+            }, replaced?.FlowAt(c)), text, segment);
         }
         row.Finish();
         return row;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Media.TextFormatting;
 
 namespace MarkText.Revive.Editor;
@@ -25,6 +26,9 @@ internal abstract class InlineVisual
     /// <summary>Distance from the top to the baseline.</summary>
     public abstract double Baseline { get; }
     public abstract void Draw(DrawingContext dc, Point origin);
+
+    /// <summary>Whether this one could be drawn in place of the other without anybody noticing.</summary>
+    public abstract bool LooksLike(InlineVisual other);
 }
 
 /// <summary>
@@ -33,8 +37,36 @@ internal abstract class InlineVisual
 /// </summary>
 internal sealed class TextFlow : IDisposable
 {
-    internal readonly record struct Line(TextLine Text, int Start, int Length, int Break, double Top, double Height, double X, double TextTop, double Baseline)
+    /// <param name="FormattedAt">Position at which the line was formatted. An edit above may have moved it since.</param>
+    /// <param name="IsCut">The line ends early because there was no time to wrap everything below it again.</param>
+    internal sealed record Line(TextLine Text, int Start, int Length, int Break, double Top, double Height, double X, double TextTop, double Baseline, double Ascent, int FormattedAt, bool IsCut)
     {
+        private Drawing? _picture;
+        private bool _wasDrawn;
+
+        /// <summary>A line that is drawn a second time is likely to be drawn at every key, so its glyphs are kept from then on.</summary>
+        public void Draw(DrawingContext dc, Point point)
+        {
+            if (!_wasDrawn)
+            {
+                _wasDrawn = true;
+                Text.Draw(dc, point, InvertAxes.None);
+                return;
+            }
+            if (_picture is null)
+            {
+                var picture = new DrawingGroup();
+                using (var lines = picture.Open()) Text.Draw(lines, default, InvertAxes.None);
+                if (picture.CanFreeze) picture.Freeze();
+                _picture = picture;
+            }
+            var move = new TranslateTransform(point.X, point.Y);
+            move.Freeze();
+            dc.PushTransform(move);
+            dc.DrawDrawing(_picture);
+            dc.Pop();
+        }
+
         public int End => Start + Length;
         public int ContentEnd => End - Break;
     }
@@ -54,17 +86,21 @@ internal sealed class TextFlow : IDisposable
     private readonly List<Insertion> _insertions = [];
     private readonly List<Line> _lines = [];
     private readonly FlowOptions _options;
+    private readonly List<Piece> _pieces;
+    private readonly bool _wraps;
 
-    public TextFlow(Palette palette, Projection projection, TextRole role, double width, FlowOptions options = default)
+    /// <param name="replaced">Flow with the same palette that this one takes the place of. It gives away the lines that stay the same.</param>
+    public TextFlow(Palette palette, Projection projection, TextRole role, double width, FlowOptions options = default, TextFlow? replaced = null)
     {
         Projection = projection;
         Role = role;
         _options = options;
         Style = palette.Style(role);
         Width = width;
-        var pieces = Compose(palette, projection, out int length);
+        _pieces = Compose(palette, projection, out int length);
+        _wraps = options.Wrap || LongestSourceLine() > LongestLine;
         VisualLength = length;
-        Format(palette, pieces, length);
+        Format(palette, length, replaced is not null && replaced.Role == role && replaced._wraps == _wraps && replaced.FitsInto(width) ? replaced : null);
         FindBackdrops(palette);
     }
 
@@ -215,6 +251,7 @@ internal sealed class TextFlow : IDisposable
 
     private sealed class SpaceRun(double width, RunProperties properties) : TextEmbeddedObject
     {
+        public double Width => width;
         public override LineBreakCondition BreakBefore => LineBreakCondition.BreakRestrained;
         public override LineBreakCondition BreakAfter => LineBreakCondition.BreakRestrained;
         public override bool HasFixedSize => true;
@@ -229,6 +266,7 @@ internal sealed class TextFlow : IDisposable
     /// <summary>An emoji stands on the line like a letter and does not make it higher.</summary>
     private sealed class EmojiRun(ColorEmoji.Glyph glyph, string text, int offset, int length, RunProperties properties) : TextEmbeddedObject
     {
+        public ColorEmoji.Glyph Glyph => glyph;
         public override LineBreakCondition BreakBefore => LineBreakCondition.BreakPossible;
         public override LineBreakCondition BreakAfter => LineBreakCondition.BreakPossible;
         public override bool HasFixedSize => true;
@@ -245,6 +283,7 @@ internal sealed class TextFlow : IDisposable
     private sealed class ObjectRun(InlineVisual visual, RunProperties properties, int length) : TextEmbeddedObject
     {
         private readonly string _placeholder = new(Projection.ObjectCharacter, length);
+        public InlineVisual Visual => visual;
         public override LineBreakCondition BreakBefore => LineBreakCondition.BreakPossible;
         public override LineBreakCondition BreakAfter => LineBreakCondition.BreakPossible;
         public override bool HasFixedSize => true;
@@ -269,8 +308,26 @@ internal sealed class TextFlow : IDisposable
             while (pieces[_last].Start + pieces[_last].Length <= index) _last++;
             var piece = pieces[_last];
             int skip = index - piece.Start;
-            return piece.Run ?? new TextCharacters(piece.Text, piece.Offset + skip, piece.Length - skip, piece.Properties);
+            return piece.Run ?? new TextCharacters(piece.Text, piece.Offset + skip, Part(piece.Text!, piece.Offset + skip, piece.Length - skip), piece.Properties);
         }
+
+        /// <summary>
+        /// For every line, WPF examines the whole run that the line starts in. In parts of a few lines the work grows with
+        /// the text and not with its square. The cuts are at places where no two characters are drawn as one.
+        /// </summary>
+        private static int Part(string text, int from, int length)
+        {
+            const int Most = 256;
+            if (length <= 2 * Most) return length;
+            for (int at = from + Most; at < from + length; at++)
+            {
+                char before = text[at - 1], after = text[at];
+                if (before == ' ' && char.IsLetterOrDigit(after) || IsHan(before) && IsHan(after)) return at - from;
+            }
+            return length;
+        }
+
+        private static bool IsHan(char c) => c is >= '\u4E00' and <= '\u9FFF';
 
         public override TextSpan<CultureSpecificCharacterBufferRange> GetPrecedingText(int limit) =>
             new(0, new CultureSpecificCharacterBufferRange(properties.CultureInfo, CharacterBufferRange.Empty));
@@ -291,27 +348,137 @@ internal sealed class TextFlow : IDisposable
         public override double DefaultIncrementalTab => tab;
     }
 
-    private void Format(Palette palette, List<Piece> pieces, int length)
+    // ---- Lines of the flow before an edit ----------------------------------------------------------------------
+
+    private static bool LooksAlike(TextRun a, TextRun b) => (a, b) switch
+    {
+        (TextEndOfLine, TextEndOfLine) => true,
+        (SpaceRun x, SpaceRun y) => x.Width == y.Width,
+        (EmojiRun x, EmojiRun y) => ReferenceEquals(x.Glyph, y.Glyph),
+        (ObjectRun x, ObjectRun y) => x.Visual.LooksLike(y.Visual),
+        _ => false,
+    };
+
+    /// <summary>How much of two flows is the same, counted from their starts or from their ends.</summary>
+    private static int Common(List<Piece> a, List<Piece> b, bool fromEnd)
+    {
+        int i = 0, j = 0, doneA = 0, doneB = 0, common = 0;
+        while (i < a.Count && j < b.Count)
+        {
+            var (x, y) = fromEnd ? (a[^(i + 1)], b[^(j + 1)]) : (a[i], b[j]);
+            int length = Math.Min(x.Length - doneA, y.Length - doneB);
+            if (x.Run is null && y.Run is null)
+            {
+                if (!ReferenceEquals(x.Properties, y.Properties)) break;
+                var left = x.Text.AsSpan(x.Offset, x.Length);
+                var right = y.Text.AsSpan(y.Offset, y.Length);
+                int same;
+                if (fromEnd)
+                {
+                    left = left[..^doneA];
+                    right = right[..^doneB];
+                    for (same = 0; same < length && left[^(same + 1)] == right[^(same + 1)];) same++;
+                }
+                else same = left.Slice(doneA, length).CommonPrefixLength(right.Slice(doneB, length));
+                common += same;
+                if (same < length) break;
+            }
+            else
+            {
+                if (x.Run is null || y.Run is null || x.Length != y.Length || !LooksAlike(x.Run, y.Run)) break;
+                common += length;
+            }
+            if ((doneA += length) == x.Length) (i, doneA) = (i + 1, 0);
+            if ((doneB += length) == y.Length) (j, doneB) = (j + 1, 0);
+        }
+        return common;
+    }
+
+    /// <summary>Whether the lines are the same at another width: when it has room for them and none was broken for lack of it.</summary>
+    private bool FitsInto(double width)
+    {
+        if (width == Width) return true;
+        if (WidestLine > Math.Min(Width, width) - 0.5) return false;
+        for (int i = 0; i + 1 < _lines.Count; i++) if (_lines[i].Break == 0) return false;
+        return true;
+    }
+
+    private double Indent(TextLine line, bool isRightToLeft) => _options.Alignment switch
+    {
+        ColumnAlignment.Center => Math.Max(0, (Math.Max(Width, 1) - line.Width) / 2),
+        ColumnAlignment.Right => Math.Max(0, Math.Max(Width, 1) - line.Width),
+        _ when isRightToLeft && _wraps => Math.Max(0, Math.Max(Width, 1) - line.Width),
+        _ => 0,
+    };
+
+    private void Take(TextFlow from, int index, int shift, double top, Palette palette)
+    {
+        var line = from._lines[index];
+        double baseline = Math.Round((top + line.Ascent) * palette.PixelsPerDip) / palette.PixelsPerDip;
+        _lines.Add(line with { Start = line.Start + shift, Top = top, X = Indent(line.Text, palette.Direction == FlowDirection.RightToLeft), Baseline = baseline, TextTop = baseline - line.Text.Baseline });
+        WidestLine = Math.Max(WidestLine, line.Text.WidthIncludingTrailingWhitespace);
+        from._given.Add(index);
+    }
+
+    private readonly HashSet<int> _given = [];
+
+    private void Format(Palette palette, int length, TextFlow? replaced)
     {
         var properties = palette.Run(Role, InlineStyle.None, null);
-        var source = new Source(pieces, length, properties) { PixelsPerDip = palette.PixelsPerDip };
-        bool wrap = _options.Wrap || LongestSourceLine() > LongestLine;
+        var source = new Source(_pieces, length, properties) { PixelsPerDip = palette.PixelsPerDip };
+        bool wrap = _wraps;
         double tab = palette.TabSize * palette.Measure(" ", properties).Total;
         var paragraph = new Paragraph(properties, wrap, tab, palette.Direction);
         var formatter = palette.Formatting == TextFormattingMode.Display ? s_display : s_ideal;
         var cache = new TextRunCache();
         TextLineBreak? lineBreak = null;
         double width = Math.Max(Width, 1), top = 0, scale = palette.PixelsPerDip;
-        int at = 0;
-        bool endsWithBreak;
+        int at = 0, shift = 0, next = 0, same = 0, sameTail = 0, extra = 0;
+        long began = Stopwatch.GetTimestamp();
+        bool endsWithBreak = false, isAbove = true, isSame = false;
+        if (replaced is not null)
+        {
+            same = Common(replaced._pieces, _pieces, fromEnd: false);
+            shift = length - replaced.VisualLength;
+            isSame = shift == 0 && same == length;
+            sameTail = isSame ? length : Math.Min(Common(replaced._pieces, _pieces, fromEnd: true), Math.Min(length, replaced.VisualLength) - same);
+        }
         do
         {
+            int end = length;
+            if (replaced is not null && lineBreak is null)
+            {
+                var old = replaced._lines;
+                if (isAbove)
+                {
+                    while (next < old.Count && !old[next].IsCut && IsSettled(old, next)) Keep(0);
+                    isAbove = false;
+                    if (next == old.Count) break;
+                }
+                else if (at >= length - sameTail)
+                {
+                    // From here on nothing has changed. The old lines fit again if one of them starts at the same place.
+                    while (next < old.Count && old[next].Start + shift < at) next++;
+                    bool isLate = ++extra > 2 && Stopwatch.GetElapsedTime(began).TotalMilliseconds > MostTime;
+                    if (next > 0 && next < old.Count && old[next].Start + shift == at && old[next - 1].Break > 0 == endsWithBreak && old[next - 1].Text.GetTextLineBreak() is null)
+                    {
+                        while (next < old.Count && (isLate || !old[next].IsCut)) Keep(shift);
+                        if (next == old.Count) break;
+                    }
+                    else if (isLate && next > 0 && next < old.Count && old[next - 1].Break == 0 && old[next - 1].Text.GetTextLineBreak() is null)
+                    {
+                        // One changed character can move the ends of all lines below it. When wrapping them takes too long,
+                        // a short line leads over to the old ones, and the rest is done step by step later.
+                        end = old[next].Start + shift;
+                    }
+                }
+            }
+            bool isCut = end < length;
             // NoWrap still trims the measured width, so give such lines all the room they may need.
-            var text = formatter.FormatLine(source, at, wrap ? width : 1_000_000, paragraph, lineBreak, cache);
+            var text = formatter.FormatLine(isCut ? new Source(_pieces, end, properties) { PixelsPerDip = scale } : source, at, wrap ? width : 1_000_000, paragraph, lineBreak, isCut ? new TextRunCache() : cache);
             lineBreak = text.GetTextLineBreak();
-            int breakLength = at + text.Length > length ? at + text.Length - length : text.NewlineLength;
-            int taken = Math.Min(text.Length, length - at);
-            endsWithBreak = text.NewlineLength > 0 && at + text.Length <= length;
+            int taken = Math.Min(text.Length, end - at);
+            endsWithBreak = text.NewlineLength > 0 && at + text.Length <= end;
 
             // Lines align at the baseline of the main font. Pictures and tall fallback glyphs make a line higher where needed.
             double half = (Style.LineHeight - Style.NaturalHeight) / 2;
@@ -323,21 +490,33 @@ internal sealed class TextFlow : IDisposable
             }
             double height = Math.Ceiling((ascent + descent) * scale) / scale;
             double baseline = Math.Round((top + ascent) * scale) / scale;
-            double x = _options.Alignment switch
-            {
-                ColumnAlignment.Center => Math.Max(0, (width - text.Width) / 2),
-                ColumnAlignment.Right => Math.Max(0, width - text.Width),
-                _ when palette.Direction == FlowDirection.RightToLeft && wrap => Math.Max(0, width - text.Width),
-                _ => 0,
-            };
-            _lines.Add(new Line(text, at, taken, endsWithBreak ? text.NewlineLength : 0, top, height, x, baseline - text.Baseline, baseline));
+            double x = Indent(text, palette.Direction == FlowDirection.RightToLeft);
+            _lines.Add(new Line(text, at, taken, endsWithBreak ? text.NewlineLength : 0, top, height, x, baseline - text.Baseline, baseline, ascent, at, isCut && at + taken == end));
             WidestLine = Math.Max(WidestLine, text.WidthIncludingTrailingWhitespace);
             top += height;
             at += Math.Max(taken, 1);
         }
         while (at < length || at == length && endsWithBreak);
         Height = top;
+        IsUnfinished = _lines.Exists(static l => l.IsCut);
+
+        void Keep(int moved)
+        {
+            Take(replaced!, next++, moved, top, palette);
+            var line = _lines[^1];
+            (at, top, endsWithBreak) = (line.End, top + line.Height, line.Break > 0);
+        }
+
+        // Whether a word fits at the end of a line is known once the word is, which the line below has at its start.
+        bool IsSettled(List<Line> old, int index) =>
+            isSame || (old[index].Break > 0 ? old[index].End <= same : index + 1 < old.Count && old[index + 1].End < same && old[index].Text.GetTextLineBreak() is null);
     }
+
+    /// <summary>Time that is spent on lines below a change before their wrapping is put off.</summary>
+    private const double MostTime = 8;
+
+    /// <summary>Some lines are wrapped as they were before an edit. A flow that replaces this one goes on with them.</summary>
+    public bool IsUnfinished { get; private set; }
 
     private int LongestSourceLine()
     {
@@ -424,7 +603,8 @@ internal sealed class TextFlow : IDisposable
     private static double XOf(in Line line, int visual)
     {
         visual = Math.Clamp(visual, line.Start, line.ContentEnd);
-        var hit = visual == line.ContentEnd && visual > line.Start ? new CharacterHit(visual - 1, 1) : new CharacterHit(visual, 0);
+        int moved = line.FormattedAt - line.Start;
+        var hit = visual == line.ContentEnd && visual > line.Start ? new CharacterHit(visual + moved - 1, 1) : new CharacterHit(visual + moved, 0);
         return line.X + line.Text.GetDistanceFromCharacterHit(hit);
     }
 
@@ -476,7 +656,7 @@ internal sealed class TextFlow : IDisposable
     {
         var line = _lines[lineIndex];
         var hit = line.Text.GetCharacterHitFromDistance(Math.Max(0, x - line.X));
-        int visual = Math.Clamp(hit.FirstCharacterIndex + hit.TrailingLength, line.Start, line.ContentEnd);
+        int visual = Math.Clamp(hit.FirstCharacterIndex - line.FormattedAt + line.Start + hit.TrailingLength, line.Start, line.ContentEnd);
         bool trailing = hit.TrailingLength > 0;
         bool atEnd = visual == line.ContentEnd && line.Break == 0 && lineIndex + 1 < _lines.Count;
         // The space at which a line wraps belongs to the upper line. A caret behind it would show up on the lower one.
@@ -498,7 +678,7 @@ internal sealed class TextFlow : IDisposable
         double x = point.X - line.X;
         if (x < 0 || x > line.Text.Width) return null;
         var hit = line.Text.GetCharacterHitFromDistance(x);
-        return Projection.RunAt(ToDisplay(hit.FirstCharacterIndex));
+        return Projection.RunAt(ToDisplay(hit.FirstCharacterIndex - line.FormattedAt + line.Start));
     }
 
     /// <summary>Rectangles that cover a range of source indexes.</summary>
@@ -519,7 +699,7 @@ internal sealed class TextFlow : IDisposable
             int first = Math.Max(from, line.Start), last = Math.Min(to, line.ContentEnd);
             if (last > first)
             {
-                foreach (var bounds in line.Text.GetTextBounds(first, last - first))
+                foreach (var bounds in line.Text.GetTextBounds(first - line.Start + line.FormattedAt, last - first))
                     yield return new Rect(line.X + bounds.Rectangle.X, line.Top, bounds.Rectangle.Width, line.Height);
             }
             if (extendNewlines && to > line.ContentEnd && line.Break > 0) yield return new Rect(XOf(line, line.ContentEnd), line.Top, Style.Size * 0.4, line.Height);
@@ -535,12 +715,13 @@ internal sealed class TextFlow : IDisposable
 
     public void Draw(DrawingContext dc, Point origin)
     {
-        foreach (var line in _lines) line.Text.Draw(dc, new Point(origin.X + line.X, origin.Y + line.TextTop), InvertAxes.None);
+        foreach (var line in _lines) line.Draw(dc, new Point(origin.X + line.X, origin.Y + line.TextTop));
     }
 
     public void Dispose()
     {
-        foreach (var line in _lines) line.Text.Dispose();
+        for (int i = 0; i < _lines.Count; i++) if (!_given.Contains(i)) _lines[i].Text.Dispose();
         _lines.Clear();
+        _pieces.Clear();
     }
 }

@@ -110,6 +110,9 @@ internal sealed class FormulaVisual : InlineVisual
     private readonly Func<string, Brush?> _color;
     private readonly double _size, _left, _tagWidth;
 
+    public override bool LooksLike(InlineVisual other) =>
+        other is FormulaVisual formula && ReferenceEquals(formula._formula, _formula) && ReferenceEquals(formula._brush, _brush) && (formula._size, formula._left, formula.Width, formula.Height) == (_size, _left, Width, Height);
+
     public FormulaVisual(Palette palette, string source, bool isDisplay, double textSize, Brush brush, double maxWidth, string invalid)
     {
         _formula = FormulaRenderer.Get(source, isDisplay);
