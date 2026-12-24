@@ -229,7 +229,7 @@ internal sealed partial class MainWindow
         }
         try
         {
-            await tab.SaveAsync(path);
+            await tab.SaveAsync(path, isExplicit: true);
             return true;
         }
         catch (EncodingLossException e)
@@ -260,7 +260,7 @@ internal sealed partial class MainWindow
             ReportConflict(tab);
             return;
         }
-        try { await tab.SaveAsync(tab.Path); }
+        try { await tab.SaveAsync(tab.Path, isExplicit: false); }
         catch (Exception e) when (IsFileError(e)) { Notify(Services.Texts.Format("store.editor.errorWhileSaving", ("msg", e.Message)), isError: true); }
     }
 

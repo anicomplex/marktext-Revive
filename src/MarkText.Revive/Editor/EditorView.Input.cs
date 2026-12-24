@@ -90,6 +90,8 @@ internal sealed partial class EditorView
             case Key.Tab when !control:
                 Execute(s => s.Tab(shift));
                 return true;
+            case Key.OemOpenBrackets when control && shift:
+                return Session.ToggleFoldAtCaret();
             case Key.Escape when !Session.Selection.IsEmpty:
                 MoveTo(Session.Caret, false);
                 return true;
@@ -255,6 +257,11 @@ internal sealed partial class EditorView
     private bool ClickDecoration(Point point)
     {
         if (UnitUnder(point) is not { } placed) return false;
+        if (IsOnFoldMark(point, placed))
+        {
+            Session.ToggleFold(placed.Block);
+            return true;
+        }
         double x = 0;
         for (int i = 0; i < placed.Unit.Containers.Length; i++)
         {
@@ -277,8 +284,41 @@ internal sealed partial class EditorView
         return ClickOverlay(point);
     }
 
+    private bool IsOnFoldMark(Point point, Placed placed)
+    {
+        if (!IsFoldable(placed)) return false;
+        var bounds = FoldMarkBounds(placed.Layout);
+        bounds.Offset(ColumnLeft, placed.Y);
+        return bounds.Contains(point);
+    }
+
+    private void SetHoveredHeading(TopBlock? block)
+    {
+        if (ReferenceEquals(block, _hoveredHeading)) return;
+        _hoveredHeading = block;
+        Invalidate();
+    }
+
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        base.OnMouseLeave(e);
+        SetHoveredHeading(null);
+    }
+
     private void UpdateHover(Point point)
     {
+        if (!Session.SourceMode && UnitUnder(point) is { } under && IsFoldable(under))
+        {
+            var heading = Session.Markdown.Blocks[under.Block];
+            SetHoveredHeading(heading);
+            if (IsOnFoldMark(point, under))
+            {
+                Cursor = Cursors.Hand;
+                ToolTip = Services.Text(Session.IsFolded(heading) ? "Unfold this section" : "Fold this section");
+                return;
+            }
+        }
+        else SetHoveredHeading(null);
         bool control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var target = TargetAt(point);
         bool isLink = target?.Run.Style.HasFlag(InlineStyle.Link) == true;

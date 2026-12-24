@@ -237,6 +237,12 @@ public sealed class HtmlRenderer
         if (list.Ordered)
         {
             _out.Append("<ol");
+            if (_syntax.FancyLists)
+            {
+                // "type" cannot show the parentheses, so the style sheet goes by the class.
+                var (type, name) = list.ListStyle switch { ListStyle.LowerAlpha => ("a", "lower-alpha"), ListStyle.UpperAlpha => ("A", "upper-alpha"), ListStyle.LowerRoman => ("i", "lower-roman"), ListStyle.UpperRoman => ("I", "upper-roman"), _ => ("1", "decimal") };
+                _out.Append(" type=\"").Append(type).Append("\" class=\"fancy-list-").Append(name).Append(list.ListDelimiter switch { ')' => "-paren", '(' => "-parens", _ => "" }).Append('"');
+            }
             if (list.ListStart != 1) _out.Append(" start=\"").Append(list.ListStart).Append('"');
             _out.Append(">\n");
         }

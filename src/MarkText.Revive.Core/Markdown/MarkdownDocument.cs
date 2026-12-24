@@ -157,6 +157,7 @@ public sealed class MarkdownDocument
         // Text on the first line of a block can turn it into a continuation of the block above.
         if (first > 0 && change.Offset <= e.Before.LineEnd(e.Before.LineOf(firstStart))) first--;
         if (first > 0 && _options.FrontMatter && _blocks[0].Kind != BlockKind.FrontMatter && MayCompleteFrontMatter(e)) first = 0;
+        if (first > 0 && _options.MultilineQuotes && TouchesQuoteFence(e)) first = 0;
         firstStart = StartOf(first);
 
         int changeEnd = change.Offset + change.InsertedLength;
@@ -208,6 +209,19 @@ public sealed class MarkdownDocument
         int end = text.LineEnd(0);
         return end is > 0 and < 16 && BlockParser.IsFrontMatterOpener(text.ToString(0, end))
             && text.LineOf(Math.Min(e.Change.Offset, text.Length)) < BlockParser.MaxFrontMatterLines;
+    }
+
+    /// <summary>A line of "&gt;&gt;&gt;" may close a quote that opens anywhere above.</summary>
+    private static bool TouchesQuoteFence(TextChangedEventArgs e)
+    {
+        var change = e.Change;
+        return Has(e.Before, change.Offset, change.RemovedLength) || Has(e.After, change.Offset, change.InsertedLength);
+
+        static bool Has(Rope text, int offset, int length)
+        {
+            int start = text.LineStart(text.LineOf(offset)), end = text.LineEnd(text.LineOf(offset + length));
+            return text.ToString(start, end - start).Contains(">>>", StringComparison.Ordinal);
+        }
     }
 
     private void Splice(int index, int removed, List<TopBlock> added)

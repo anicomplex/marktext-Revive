@@ -60,7 +60,6 @@ internal sealed class Palette
     private readonly Dictionary<TextRole, TextStyle> _styles = [];
     private readonly Dictionary<(TextRole, InlineStyle, string?), RunProperties> _runs = [];
     private readonly Dictionary<Rgba, SolidColorBrush> _brushes = [];
-    private readonly Dictionary<(Typeface, char), float> _advances = [];
     private readonly Dictionary<string, Rgba?> _htmlColors = [];
 
     public Palette(Theme theme, Preferences preferences, double zoom, double pixelsPerDip, PageStyle? page = null)
@@ -82,6 +81,7 @@ internal sealed class Palette
         LineNumbers = preferences.Is("codeBlockLineNumbers");
         SourceLineNumbers = preferences.Is("sourceCodeLineNumbers");
         WrapCode = preferences.Is("wrapCodeBlocks");
+        MermaidTheme = preferences.String(theme.IsDark ? "mermaidDarkTheme" : "mermaidLightTheme");
         Direction = preferences.String("textDirection") == "rtl" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         if (page is not null)
         {
@@ -108,6 +108,7 @@ internal sealed class Palette
     public bool LineNumbers { get; }
     public bool SourceLineNumbers { get; }
     public bool WrapCode { get; }
+    public string MermaidTheme { get; }
     public FlowDirection Direction { get; }
     public TextStyle TypographyOf { get; }
 
@@ -253,26 +254,57 @@ internal sealed class Palette
     public (double Total, double LongestWord) Measure(string text, RunProperties run)
     {
         double total = 0, word = 0, longest = 0;
+        var advances = Advances.Of(run.Typeface);
         foreach (char c in text)
         {
-            double advance = Advance(run.Typeface, c) * run.FontRenderingEmSize;
+            double advance = advances[c] * run.FontRenderingEmSize;
             if (Formatting == TextFormattingMode.Display) advance = Math.Ceiling(advance * PixelsPerDip) / PixelsPerDip;
             total += advance;
             if (char.IsWhiteSpace(c)) word = 0;
-            else if (c >= '\u2E80') word = Math.Max(advance, 0);
+            else if (c >= Advances.Wide) word = Math.Max(advance, 0);
             else word += advance;
             longest = Math.Max(longest, word);
         }
         return (total, longest);
     }
 
-    private float Advance(Typeface typeface, char c)
+    /// <summary>
+    /// Widths of the characters of one font. Finding the file behind a typeface takes longer than formatting a line,
+    /// so it happens once for the whole program and not per document or character.
+    /// </summary>
+    private sealed class Advances
     {
-        if (c >= '\u2E80') return char.IsLowSurrogate(c) ? 0 : 1.05f;
-        if (_advances.TryGetValue((typeface, c), out float advance)) return advance;
-        advance = 0.6f;
-        if (typeface.TryGetGlyphTypeface(out var glyphs) && glyphs is not null && glyphs.CharacterToGlyphMap.TryGetValue(c, out ushort glyph)) advance = (float)glyphs.AdvanceWidths[glyph];
-        return _advances[(typeface, c)] = advance;
+        public const char Wide = '\u2E80';
+
+        // The printer lays out on a thread of its own.
+        [ThreadStatic]
+        private static Dictionary<Typeface, Advances>? s_known;
+
+        private readonly float[] _widths = new float[Wide];
+        private readonly GlyphTypeface? _glyphs;
+
+        private Advances(Typeface typeface)
+        {
+            if (typeface.TryGetGlyphTypeface(out var glyphs)) _glyphs = glyphs;
+        }
+
+        public static Advances Of(Typeface typeface)
+        {
+            var known = s_known ??= [];
+            if (!known.TryGetValue(typeface, out var found)) known[typeface] = found = new Advances(typeface);
+            return found;
+        }
+
+        public float this[char c]
+        {
+            get
+            {
+                if (c >= Wide) return char.IsLowSurrogate(c) ? 0 : 1.05f;
+                ref float width = ref _widths[c];
+                if (width == 0) width = _glyphs is not null && _glyphs.CharacterToGlyphMap.TryGetValue(c, out ushort glyph) ? Math.Max((float)_glyphs.AdvanceWidths[glyph], float.Epsilon) : 0.6f;
+                return width;
+            }
+        }
     }
 }
 

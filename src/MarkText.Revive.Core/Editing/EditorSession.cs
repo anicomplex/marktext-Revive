@@ -11,6 +11,10 @@ public sealed record EditorSettings
     public char BulletMarker { get; init; } = '-';
     public char OrderDelimiter { get; init; } = '.';
     public bool PreferLooseListItem { get; init; } = true;
+    public bool AutoCheck { get; init; }
+
+    /// <summary>Spaces behind the marker of a new list, or 0 to fill up to a width of four.</summary>
+    public int ListIndentation { get; init; } = 1;
     public bool PreferSetextHeadings { get; init; }
     public string FrontMatterType { get; init; } = "-";
     public bool AutoPairBracket { get; init; } = true;
@@ -116,6 +120,7 @@ public sealed partial class EditorSession
 
     private void OnBlocksChanged(object? sender, BlocksChangedEventArgs e)
     {
+        CarryFolds(e);
         var before = new List<EditorUnit>();
         int at = e.Start, mode = _sourceMode ? 4 : 0;
         var shifted = new List<(EditorUnit[] Units, int Start)>();
@@ -173,6 +178,11 @@ public sealed partial class EditorSession
         int block = from.Block, index = from.Index + 1;
         while (block < Markdown.Blocks.Count)
         {
+            if (visibleOnly && IsHidden(block, out var hidden))
+            {
+                (block, index) = (hidden.To, 0);
+                continue;
+            }
             var units = UnitsOf(block);
             for (; index < units.Length; index++)
                 if (units[index].IsEditable && (units[index].IsShown || !visibleOnly))
@@ -188,6 +198,7 @@ public sealed partial class EditorSession
         int block = from.Block, index = from.Index - 1;
         while (true)
         {
+            if (visibleOnly && IsHidden(block, out var hidden)) (block, index) = (hidden.From - 1, UnitsOf(hidden.From - 1).Length - 1);
             var units = UnitsOf(block);
             for (; index >= 0; index--)
                 if (units[index].IsEditable && (units[index].IsShown || !visibleOnly))
@@ -221,6 +232,8 @@ public sealed partial class EditorSession
     {
         bool changed = _selection != selection;
         _selection = selection;
+        // "Select all" is no wish to see everything.
+        if (selection.Length < Text.Length || selection.IsEmpty) Reveal(selection.Active);
         if (changed)
         {
             Document.SealUndoAfterMove();
@@ -467,6 +480,7 @@ public sealed partial class EditorSession
                 _selection = new Selection(result.IsEmpty ? active : Normalize(result.Anchor), active);
             }
         }
+        Reveal(_selection.Active);
         SelectionChanged?.Invoke(this, EventArgs.Empty);
     }
 

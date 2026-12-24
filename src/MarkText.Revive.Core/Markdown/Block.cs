@@ -82,6 +82,7 @@ public sealed class Block(BlockKind kind, Block? parent, int start)
     // Lists
     public bool Ordered { get; internal set; }
     public int ListStart { get; internal set; }
+    public ListStyle ListStyle { get; internal set; }
     public char ListDelimiter { get; internal set; }
     public bool Loose { get; internal set; }
     internal int MarkerOffset { get; set; }
@@ -89,6 +90,9 @@ public sealed class Block(BlockKind kind, Block? parent, int start)
 
     /// <summary>Column at which the content of a list item starts, measured from its container.</summary>
     public int ContentIndent => MarkerOffset + Padding;
+
+    /// <summary>Marker of an ordered item with the number that readers see.</summary>
+    public ListMarker MarkerOf(int index) => new(ListStart + index, ListStyle, ListDelimiter);
     public TaskState Task { get; internal set; }
 
     /// <summary>Position of the "[" of a task marker.</summary>

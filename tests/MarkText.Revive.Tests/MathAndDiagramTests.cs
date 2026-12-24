@@ -120,4 +120,17 @@ public class MathAndDiagramTests
     [Fact]
     public void PlantUmlUsesItsOwnAlphabet() =>
         Assert.Matches("^https://www.plantuml.com/plantuml/svg/[0-9A-Za-z_-]+$", Diagram.PlantUmlAddress("Bob -> Alice : hello", "https://www.plantuml.com/plantuml/"));
+
+    [Theory]
+    [InlineData("default", "#ffffff", "#ececff", false)]
+    [InlineData("dark", "#ffffff", "#1f2020", true)]
+    [InlineData("dark", "#202020", "#1f2020", false)]
+    [InlineData("forest", "#202020", "#cde498", true)]
+    public void MermaidThemesBringTheirPaperWhereTheyNeedIt(string theme, string page, string box, bool hasPaper)
+    {
+        string svg = Diagram.ToSvg("mermaid", "graph TD\n  A[x] --> B{y}", new DiagramColors(page, "#808080", "Open Sans", theme));
+        Assert.Contains(box, svg, StringComparison.OrdinalIgnoreCase);
+        string paper = theme == "dark" ? "#333333" : "#ffffff";
+        Assert.Equal(hasPaper, svg.Contains("background:" + paper, StringComparison.OrdinalIgnoreCase));
+    }
 }

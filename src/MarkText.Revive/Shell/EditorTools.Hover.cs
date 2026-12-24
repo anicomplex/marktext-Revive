@@ -12,7 +12,7 @@ internal sealed partial class EditorTools
 {
     private double _hoverOffset;
     private Border? _linkBar, _previewBar;
-    private Button? _handle;
+    private Button? _handle, _anchorLink;
     private DispatcherTimer? _linkTimer;
     private (int Start, int End) _linkRange;
     private int _previewStart = -1, _handleOffset = -1;
@@ -27,6 +27,7 @@ internal sealed partial class EditorTools
         _previewBar = Remove(_previewBar);
         _previewStart = -1;
         _handle = Remove(_handle);
+        _anchorLink = Remove(_anchorLink);
         _handleOffset = -1;
         if (_linkBar?.IsMouseOver != true) _linkBar = Remove(_linkBar);
     }
@@ -164,16 +165,32 @@ internal sealed partial class EditorTools
 
     private void UpdateHandle(Point point)
     {
-        if (!CanEdit || _view.OutermostAt(point) is not { } block || _view.ColumnLeft < 34)
+        if (_view.OutermostAt(point) is not { } block)
         {
             _handle = Remove(_handle);
+            _anchorLink = Remove(_anchorLink);
             _handleOffset = -1;
             return;
         }
-        if (_handleOffset == block.Offset && _handle is not null) return;
-        Remove(_handle);
+        if (_handleOffset == block.Offset) return;
+        _handle = Remove(_handle);
+        _anchorLink = Remove(_anchorLink);
         _handleOffset = block.Offset;
         int offset = block.Offset;
+        bool isHeading = _session.Locate(offset).Unit is { Leaf.Kind: BlockKind.Heading, Containers.Length: 0 };
+        if (isHeading)
+        {
+            _anchorLink = Tool("link", "Copy anchor link to this heading", () =>
+            {
+                if (_session.Markdown.Outline().Find(h => h.Offset == offset) is not { } heading || !ClipboardTools.SetText("#" + heading.Slug)) return;
+                _anchorLink!.Content = new Icon("check", 16);
+                _anchorLink.ToolTip = _services["Copied"];
+            });
+            Place(_anchorLink, new Point(_view.ColumnLeft + _view.ColumnWidth - 28, block.Top + (block.LineHeight - 28) / 2));
+        }
+        // The mark for folding stands right in front of a heading.
+        double left = _view.ColumnLeft - (isHeading ? 46 : 30);
+        if (!CanEdit || left < 2) return;
         _handle = Tool("drag", "revive.blockMenu", () => { });
         _handle.Width = 22;
         _handle.Height = 26;
@@ -206,7 +223,7 @@ internal sealed partial class EditorTools
             _dragStart = null;
             _dropLine = Remove(_dropLine);
         };
-        Place(_handle, new Point(_view.ColumnLeft - 30, block.Top + (block.LineHeight - 26) / 2));
+        Place(_handle, new Point(left, block.Top + (block.LineHeight - 26) / 2));
     }
 
     private void ShowDropLine(double y)

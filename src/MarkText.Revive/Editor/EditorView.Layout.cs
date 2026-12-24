@@ -349,12 +349,15 @@ internal sealed partial class EditorView
         hash.Add(placed.Unit.IsFirstOfLeaf);
         hash.Add(placed.Unit.IsLastOfLeaf);
         hash.Add(placed.Unit.LineFrom);
+        hash.Add(FoldMarkOf(placed) switch { null => 0, false => 1, true => 2 });
         foreach (var container in placed.Unit.Containers)
         {
             hash.Add(container.Kind);
             hash.Add(container.Task);
             hash.Add(container.Ordered);
             hash.Add(container.ListStart + container.Index);
+            hash.Add(container.ListStyle);
+            hash.Add(container.ListDelimiter);
             if (container.Kind == BlockKind.BlockQuote) hash.Add(AlertOf(container, placed.Origin)?.Type);
         }
         if (placed.Unit.Kind == UnitKind.Code && placed.Layout is TextUnitLayout { ScrollX: { } scroll }) hash.Add(scroll());
@@ -447,6 +450,7 @@ internal sealed partial class EditorView
                     break;
             }
         }
+        if (FoldMarkOf(placed) is { } isFolded) DrawFoldMark(dc, FoldMarkBounds(layout), isFolded);
         x = IndentOf(unit).Left;
         if (unit.Kind == UnitKind.Code && Palette.LineNumbers && layout is TextUnitLayout code) DrawLineNumbers(dc, code, x + LineNumberWidth - CodePadding / 2, unit.LineFrom + 1);
         if (unit.Kind == UnitKind.Source && Palette.SourceLineNumbers && unit.IsFirstOfLeaf && layout is TextUnitLayout source)
@@ -457,6 +461,39 @@ internal sealed partial class EditorView
         dc.PushTransform(new TranslateTransform(x, 0));
         layout.Draw(dc);
         dc.Pop();
+    }
+
+    private TopBlock? _hoveredHeading;
+
+    private bool IsFoldable(Placed placed) =>
+        placed.Unit is { Kind: UnitKind.Text, Leaf.Kind: BlockKind.Heading, IsFirstOfLeaf: true, Containers.Length: 0 } && Palette.Page is null && EditorSession.CanFold(Session.Markdown.Blocks[placed.Block]);
+
+    /// <summary>Whether the mark for folding shows next to a heading, and in which state.</summary>
+    private bool? FoldMarkOf(Placed placed)
+    {
+        if (!IsFoldable(placed)) return null;
+        var top = Session.Markdown.Blocks[placed.Block];
+        return Session.IsFolded(top) ? true : ReferenceEquals(top, _hoveredHeading) ? false : null;
+    }
+
+    private Rect FoldMarkBounds(UnitLayout layout)
+    {
+        var line = layout.Flows.First();
+        double size = 18, middle = line.Origin.Y + line.Flow.Lines[0].Height / 2;
+        return new Rect(-20, Snap(middle - size / 2), size, size);
+    }
+
+    private void DrawFoldMark(DrawingContext dc, Rect bounds, bool isFolded)
+    {
+        var center = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2);
+        var pen = new Pen(Palette.Brush("editorColor60"), 1.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
+        // The transparent box takes the clicks between the lines.
+        dc.DrawRectangle(Brushes.Transparent, null, bounds);
+        Point a = new(-3.5, -2), tip = new(0, 1.8), b = new(3.5, -2);
+        dc.DrawLine(pen, Turn(a), Turn(tip));
+        dc.DrawLine(pen, Turn(tip), Turn(b));
+
+        Point Turn(Point p) => isFolded ? new Point(center.X + p.Y, center.Y + p.X) : new Point(center.X + p.X, center.Y + p.Y);
     }
 
     private void DrawLineNumbers(DrawingContext dc, TextUnitLayout code, double right, int first)
@@ -493,7 +530,7 @@ internal sealed partial class EditorView
         }
         if (list.Ordered)
         {
-            var number = Label($"{(list.ListStart + item.Index).ToString(CultureInfo.InvariantCulture)}{list.ListDelimiter}", new TextRole(TextRoleKind.Body), brush, Palette.FontSize);
+            var number = Label(list.MarkerOf(item.Index).Shown, new TextRole(TextRoleKind.Body), brush, Palette.FontSize);
             dc.DrawText(number, new Point(x - number.Width - 7 * u, baseline - number.Baseline));
             return;
         }

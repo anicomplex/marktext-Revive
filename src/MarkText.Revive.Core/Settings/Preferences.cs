@@ -133,6 +133,7 @@ public sealed class Preferences
         Footnotes = Is("footnote"), TexMathDollars = Is("texMathDollars"), TexMathGfm = Is("texMathGfm"),
         TexMathSingleBackslash = Is("texMathSingleBackslash"), TexMathDoubleBackslash = Is("texMathDoubleBackslash"),
         SuperSubScript = Is("superSubScript"), Highlight = Is("highlightSyntax"), InlineDiff = Is("inlineDiff"), GitHubAlerts = Is("githubAlerts"),
+        FancyLists = Is("fancyLists"), MultilineQuotes = Is("multilineBlockquote"),
     };
 
     public EditorSettings Editor => new()
@@ -141,6 +142,8 @@ public sealed class Preferences
         BulletMarker = String("bulletListMarker") is [var bullet, ..] ? bullet : '-',
         OrderDelimiter = String("orderListDelimiter") is [var delimiter, ..] ? delimiter : '.',
         PreferLooseListItem = Is("preferLooseListItem"),
+        AutoCheck = Is("autoCheck"),
+        ListIndentation = String("listIndentation") switch { "dfm" or "tab" => 0, var spaces => int.TryParse(spaces, out int count) ? Math.Clamp(count, 1, 4) : 1 },
         PreferSetextHeadings = String("preferHeadingStyle") == "setext",
         FrontMatterType = String("frontmatterType"),
         AutoPairBracket = Is("autoPairBracket"), AutoPairMarkdown = Is("autoPairMarkdownSyntax"), AutoPairQuote = Is("autoPairQuote"),

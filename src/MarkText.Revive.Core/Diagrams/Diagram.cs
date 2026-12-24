@@ -6,7 +6,8 @@ using Mermaider.Models;
 
 namespace MarkText.Revive.Core.Diagrams;
 
-public sealed record DiagramColors(string Background, string Foreground, string Font);
+/// <param name="Theme">Name of a Mermaid theme. The other languages always take the colors of the page.</param>
+public sealed record DiagramColors(string Background, string Foreground, string Font, string Theme = "");
 
 /// <summary>Renders the diagram languages of the original to SVG, all on this computer except for PlantUML.</summary>
 public static partial class Diagram
@@ -23,8 +24,33 @@ public static partial class Diagram
             "sequence" => FromSequence(source),
             _ => throw new NotSupportedException($"“{language}” diagrams are not supported."),
         };
-        return MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), new RenderOptions { Bg = colors.Background, Fg = colors.Foreground, Font = colors.Font, ResolveColors = true });
+        var options = new RenderOptions { Bg = colors.Background, Fg = colors.Foreground, Font = colors.Font, ResolveColors = true };
+        if (language.Equals("mermaid", StringComparison.OrdinalIgnoreCase)) options = Themed(options, colors);
+        return MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), options);
     }
+
+    private static RenderOptions Themed(RenderOptions options, DiagramColors colors)
+    {
+        var (surface, border, line, text) = colors.Theme switch
+        {
+            "default" => ("#ececff", "#9370db", "#333333", "#333333"),
+            "forest" => ("#cde498", "#13540c", "#008000", "#000000"),
+            "neutral" => ("#eeeeee", "#999999", "#666666", "#111111"),
+            "base" => ("#fff4dd", "#ecdcb9", "#0b0b0b", "#000b22"),
+            "dark" => ("#1f2020", "#cccccc", "#d3d3d3", "#cccccc"),
+            _ => default,
+        };
+        if (surface is null) return options;
+        bool isDarkTheme = colors.Theme == "dark", isDarkPage = IsDark(colors.Background);
+        // The labels of a light theme would vanish on a dark page and the other way round, so it brings its paper along.
+        string background = isDarkTheme == isDarkPage ? colors.Background : isDarkTheme ? "#333333" : "#ffffff";
+        // Decisions take the accent, but look like every other shape in Mermaid.
+        return options with { Accent = border, Bg = background, Transparent = isDarkTheme == isDarkPage, Fg = text, Surface = surface, Border = border, Line = line, Gradient = false, Elevation = 0 };
+    }
+
+    private static bool IsDark(string color) =>
+        color.Length == 7 && int.TryParse(color.AsSpan(1), System.Globalization.NumberStyles.HexNumber, null, out int rgb) &&
+        (rgb >> 16) * 299 + (rgb >> 8 & 255) * 587 + (rgb & 255) * 114 < 128_000;
 
     // ---- flowchart.js ------------------------------------------------------------------------------------------
 

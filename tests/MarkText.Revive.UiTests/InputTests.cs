@@ -164,6 +164,50 @@ internal static class InputTests
     }
 
     [UiTest]
+    private static void SectionsFoldBelowTheirHeadings()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", "intro\n\n## First\n\nhidden one\n\n### Deeper\n\nhidden two\n\n## Second\n\nshown\n");
+        Focus(desk);
+        double before = tab.View!.CaretBounds(TextOf(desk).IndexOf("Second", StringComparison.Ordinal))!.Value.Y;
+        var heading = At(desk, "First");
+        var mark = new Point(tab.View.ColumnLeft - 11, heading.Y);
+        Input.Move(tab.View, heading);
+        Desk.Pause(200);
+        Desk.Shot("input-heading");
+        Input.Click(tab.View, mark);
+        Desk.Pause(200);
+        Desk.Shot("input-folded");
+        Check.That(tab.View.CaretBounds(TextOf(desk).IndexOf("hidden one", StringComparison.Ordinal)) is null, "the text below the heading still shows");
+        double after = tab.View.CaretBounds(TextOf(desk).IndexOf("Second", StringComparison.Ordinal))!.Value.Y;
+        Check.That(after < before - 100, $"the next heading stayed at {after}, was at {before}");
+        Input.Click(tab.View, mark);
+        Desk.Pause(100);
+        Check.Near(before, tab.View.CaretBounds(TextOf(desk).IndexOf("Second", StringComparison.Ordinal))!.Value.Y, 1, "place of the next heading after unfolding");
+        Input.Click(tab.View, heading);
+        Input.Press(Key.OemOpenBrackets, Key.LeftCtrl, Key.LeftShift);
+        Desk.Pause(100);
+        Check.That(tab.View.CaretBounds(TextOf(desk).IndexOf("hidden two", StringComparison.Ordinal)) is null, "the shortcut did not fold");
+        Check.Equal("## First", TextOf(desk).Split('\n')[2], "text of the heading");
+    }
+
+    [UiTest]
+    private static void OptionalSyntaxShowsWhenItIsTurnedOn()
+    {
+        using var desk = new Desk(static services =>
+        {
+            services.Preferences.Set("fancyLists", true);
+            services.Preferences.Set("multilineBlockquote", true);
+            services.Preferences.Set("mermaidLightTheme", "forest");
+        });
+        var tab = desk.Open("a.md", "I.  Introduction\n    A.  Background\n        1. Early work\n           a. Teaching\n    B.  Question\nII. Method\n\n(a) one\n(b) two\n\n>>>\nA quote\n\n- with a list\n>>>\n\n```mermaid\nflowchart LR\n  A[Start] --> B{Choice} -->|yes| C[End]\n```\n");
+        Focus(desk);
+        Desk.Pause(1500);
+        Desk.Shot("input-optional-syntax");
+        Check.That(tab.Session!.Markdown.Blocks.Any(static b => b.Kind == MarkText.Revive.Core.Markdown.BlockKind.BlockQuote), "no quote");
+    }
+
+    [UiTest]
     private static void ScrollingWithTheWheelIsSmoothAndExact()
     {
         using var desk = new Desk();

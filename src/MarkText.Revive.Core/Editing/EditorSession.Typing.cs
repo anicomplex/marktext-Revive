@@ -32,7 +32,7 @@ public sealed partial class EditorSession
         {
             switch (container.Kind)
             {
-                case BlockKind.BlockQuote: builder.Append("> "); break;
+                case BlockKind.BlockQuote when !container.IsFenced: builder.Append("> "); break;
                 case BlockKind.ListItem: builder.Append(' ', container.ContentIndent); break;
                 case BlockKind.FootnoteDefinition: builder.Append(' ', 4); break;
             }
@@ -48,7 +48,7 @@ public sealed partial class EditorSession
         {
             switch (container.Kind)
             {
-                case BlockKind.BlockQuote:
+                case BlockKind.BlockQuote when !container.IsFenced:
                 {
                     int i = at;
                     while (i < line.Length && i - at < 3 && line[i] == ' ') i++;
@@ -139,7 +139,7 @@ public sealed partial class EditorSession
             }
             case UnitKind.Text when unit.Start == unit.End && unit.Unit.Leaf.Kind == BlockKind.Paragraph:
                 // "-" and "[ ]" only work as markers with a space behind them.
-                if (caret > 0 && !char.IsWhiteSpace(Text[caret - 1])) before = " ";
+                if (caret > 0 && !char.IsWhiteSpace(Text[caret - 1]) && !char.IsWhiteSpace(text[0])) before = " ";
                 break;
         }
         Document.Replace(caret, 0, before + text + after, after.Length + before.Length > 0 ? EditKind.Other : EditKind.Typing);
@@ -519,23 +519,16 @@ public sealed partial class EditorSession
         string indent = new(' ', item.MarkerOffset);
         string task = item.Task != TaskState.None ? "[ ] " : string.Empty;
         if (!list.Ordered) return indent + list.ListDelimiter + new string(' ', Math.Max(1, item.Padding - 1)) + task;
-        string digits = number.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        return indent + digits + list.ListDelimiter + new string(' ', Math.Max(1, item.Padding - 1 - digits.Length)) + task;
+        var marker = new ListMarker(number, list.ListStyle, list.ListDelimiter);
+        string text = marker.ToString();
+        return indent + text + new string(' ', Math.Max(marker.SpacesBefore(task), item.Padding - text.Length)) + task;
     }
 
     /// <summary>Numbers of an ordered list count up unless the author gave every item the same number.</summary>
     private bool CountsUp(UnitRef unit, Block list)
     {
         var items = list.Children.Where(static c => c.Kind == BlockKind.ListItem).Take(2).ToArray();
-        return items.Length < 2 || NumberOf(unit.Origin, items[0]) != NumberOf(unit.Origin, items[1]);
-    }
-
-    private int NumberOf(int origin, Block item)
-    {
-        string marker = Text.ToString(origin + item.Marker.Start, item.Marker.Length);
-        int digits = 0;
-        while (digits < marker.Length && char.IsAsciiDigit(marker[digits])) digits++;
-        return digits is > 0 and < 10 ? int.Parse(marker.AsSpan(0, digits)) : 0;
+        return items.Length < 2 || items[0].ListStart != items[1].ListStart;
     }
 
     /// <summary>Starts a new list item with the text after <paramref name="at"/>.</summary>
@@ -549,7 +542,7 @@ public sealed partial class EditorSession
         // A list of one item has no spacing of its own yet, so the preference decides.
         bool loose = items > 1 ? list.Loose : list.Loose || Settings.PreferLooseListItem && !HasNestedList(unit);
         bool countsUp = list.Ordered && CountsUp(unit, list);
-        int number = NumberOf(unit.Origin, item);
+        int number = item.ListStart;
         if (countsUp) RenumberAfter(unit, item, number + 2);
         string separator = loose ? "\n" + outerPrefix.TrimEnd() + "\n" : "\n";
         string inserted = separator + outerPrefix + MarkerFor(item, countsUp ? number + 1 : number);
@@ -570,7 +563,9 @@ public sealed partial class EditorSession
     {
         var edits = new List<(int, int, string)>();
         bool behind = false;
-        foreach (var sibling in item.Parent!.Children)
+        var list = item.Parent!;
+        var outer = unit.Unit.Containers.AsSpan(0, Array.IndexOf(unit.Unit.Containers, list));
+        foreach (var sibling in list.Children)
         {
             if (sibling.Kind != BlockKind.ListItem) continue;
             if (sibling == item)
@@ -580,10 +575,24 @@ public sealed partial class EditorSession
             }
             if (!behind) continue;
             int start = unit.Origin + sibling.Marker.Start;
-            int digits = NumberOf(unit.Origin, sibling).ToString(System.Globalization.CultureInfo.InvariantCulture).Length;
-            string text = (number++).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            // A longer number would shift the content column of nested blocks, so give way to the padding where possible.
-            edits.Add((start, start + digits, text));
+            string written = Text.ToString(start, sibling.Marker.Length), old = written.TrimEnd();
+            var marker = new ListMarker(number++, list.ListStyle, list.ListDelimiter);
+            string text = marker.ToString();
+            int wider = text.Length - old.Length, spaces = written.Length - old.Length;
+            // Where a longer number does not fit into the space behind it, everything below has to move along.
+            int room = Math.Clamp(spaces - marker.SpacesBefore(""), 0, Math.Max(0, wider));
+            int missing = spaces == 0 ? 0 : Math.Max(0, marker.SpacesBefore("") - (spaces - room));
+            edits.Add((start, start + old.Length + room, text + new string(' ', missing)));
+            wider += missing;
+            if (wider <= room || spaces == 0) continue;
+            string shift = new(' ', wider - room);
+            for (int line = Text.LineOf(start) + 1, last = Text.LineOf(unit.Origin + sibling.End); line <= last; line++)
+            {
+                int from = Text.LineStart(line);
+                string content = Text.ToString(from, Math.Min(Text.LineEnd(line) - from, 1000));
+                int at = PrefixLength(content, from, outer, unit.Origin);
+                if (at < content.Length && content[at] is ' ' or '\t') edits.Add((from + at, from + at, shift));
+            }
         }
         ApplyJoined(edits);
     }
@@ -623,6 +632,11 @@ public sealed partial class EditorSession
     {
         var containers = unit.Unit.Containers;
         int line = Text.LineOf(Caret);
+        if (Markdown.Options.MultilineQuotes && containers.Length == 3 && Text.ToString(Text.LineStart(line), Text.LineEnd(line) - Text.LineStart(line)).Trim() == ">>>")
+        {
+            Document.Replace(Text.LineStart(line), Text.LineEnd(line) - Text.LineStart(line), ">>>\n\n>>>");
+            return Text.LineStart(line) + 4;
+        }
         int first = line, last = line;
         while (first > 0 && IsBlankLine(first - 1, containers)) first--;
         while (last + 1 < Text.LineCount && IsBlankLine(last + 1, containers)) last++;
@@ -631,12 +645,20 @@ public sealed partial class EditorSession
             var list = item.Parent!;
             string outerPrefix = ContinuationPrefix(containers.AsSpan(0, containers.Length - 2));
             bool countsUp = list.Ordered && CountsUp(unit, list);
-            int number = NumberOf(unit.Origin, item);
+            int number = item.ListStart;
             string marker = outerPrefix + MarkerFor(item, countsUp ? number + 1 : number);
             string text = (list.Loose || Settings.PreferLooseListItem && list.Children.Count == 1 ? "\n" + outerPrefix.TrimEnd() + "\n" : "\n") + marker;
             int from = Text.LineEnd(first - 1);
             Document.Replace(from, Text.LineEnd(line) - from, text);
             return from + text.Length;
+        }
+        if (containers is [{ IsFenced: true } fenced] && fenced.Kind == BlockKind.BlockQuote)
+        {
+            if (LineBelongsTo(last + 1, containers) && Text.LineEnd(last) < unit.Origin + fenced.Closing.Start - 1) return Caret;
+            Document.Delete(Text.LineStart(first), Text.LineStart(Text.LineOf(unit.Origin + fenced.Closing.Start)) - Text.LineStart(first));
+            int behind = Text.LineEnd(first);
+            Document.Insert(behind, behind == Text.Length || IsPlainBlank(first + 1) ? "\n\n" : "\n\n\n");
+            return behind + 2;
         }
         if (containers.Length > 0)
         {
@@ -681,6 +703,23 @@ public sealed partial class EditorSession
         }
         string tail = caret < contentEnd ? Text.ToString(caret, contentEnd - caret).TrimStart() : string.Empty;
         int end = unit.LeafEnd;
+        if (HasFolds && IsFolded(Markdown.Blocks[unit.Block]) && SectionEnd(unit.Block) is var behind && behind > unit.Block + 1)
+        {
+            // The hidden text stays with its heading, so the rest of the line starts a section behind it.
+            string next = Text.ToString(unit.Start, contentStart - unit.Start) + tail;
+            int marker = contentStart - unit.Start;
+            if (behind < Markdown.Blocks.Count)
+            {
+                int at = Markdown.StartOf(behind);
+                Document.Insert(at, next + "\n\n");
+                Document.Delete(caret, contentEnd - caret);
+                return at - (contentEnd - caret) + marker;
+            }
+            string gap = Text.Length >= 2 && Text[Text.Length - 1] == '\n' ? Text[Text.Length - 2] == '\n' ? "" : "\n" : "\n\n";
+            Document.Insert(Text.Length, gap + next);
+            Document.Delete(caret, contentEnd - caret);
+            return Text.Length - tail.Length;
+        }
         if (caret < contentEnd)
         {
             string suffix = Text.ToString(contentEnd, end - contentEnd);
@@ -892,7 +931,7 @@ public sealed partial class EditorSession
             if (child == item) break;
             if (child.Kind == BlockKind.ListItem) previous = child;
         }
-        int number = NumberOf(unit.Origin, item);
+        int number = item.ListStart;
         if (list.Ordered && CountsUp(unit, list)) RenumberAfter(unit, item, number);
         int line = Text.LineOf(unit.Origin + item.Start), lineStart = Text.LineStart(line);
         var outer = unit.Unit.Containers.AsSpan(0, unit.Unit.Containers.Length - 1);
@@ -962,6 +1001,13 @@ public sealed partial class EditorSession
     private int Unwrap(UnitRef unit, Block container, bool onlyLeaf)
     {
         int depth = Array.IndexOf(unit.Unit.Containers, container);
+        if (container.Kind == BlockKind.BlockQuote && container.IsFenced)
+        {
+            int closing = unit.Origin + container.Closing.Start, opening = unit.Origin + container.Marker.Start, content = Text.LineStart(Text.LineOf(opening) + 1);
+            Document.Delete(closing - 1, unit.Origin + container.Closing.End - closing + 1);
+            Document.Delete(opening, content - opening);
+            return Math.Min(Caret, closing - 1) - (content - opening);
+        }
         var outer = unit.Unit.Containers.AsSpan(0, depth);
         var inner = unit.Unit.Containers.AsSpan(0, depth + 1);
         int first = Text.LineOf(unit.Origin + container.Start);

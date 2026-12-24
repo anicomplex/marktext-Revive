@@ -216,11 +216,13 @@ internal sealed class DocumentTab : INotifyPropertyChanged
     // ---- Saving ------------------------------------------------------------------------------------------------
 
     /// <summary>Writes the file off the UI thread. Edits made meanwhile stay unsaved edits.</summary>
-    public async Task SaveAsync(string path)
+    public async Task SaveAsync(string path, bool isExplicit)
     {
         await EnsureLoadedAsync();
         var session = Session!;
         _saveTimer.Stop();
+        // Not while the user is in the middle of writing the code.
+        if (isExplicit && _services.Preferences.Is("trimUnnecessaryCodeBlockEmptyLines")) session.TrimCodeBlocks();
         int trailing = _services.Preferences.Int("trimTrailingNewline");
         var adjusted = TextFile.AdjustTrailingNewlines(session.Text, trailing);
         if (adjusted != session.Text)

@@ -515,6 +515,15 @@ public sealed class BlockParser
             case BlockKind.List:
                 return Match.Yes;
 
+            case BlockKind.BlockQuote when block.IsFenced:
+                if (_next != _src.Start || !IsQuoteFence()) return Match.Yes;
+                while (_tip != block) Close(_tip);
+                block.Closing = new Segment(Relative(_next), LineEnd - _next);
+                block.End = Relative(LineEnd);
+                block.IsClosed = true;
+                Close(block);
+                return Match.LineDone;
+
             case BlockKind.BlockQuote:
                 if (Indented || Peek(_next) != '>') return Match.No;
                 AdvanceNextNonspace();
@@ -619,11 +628,21 @@ public sealed class BlockParser
             return Start.Leaf;
         }
 
+        if (_options.FancyLists && (char.IsAsciiLetter(c) || c is '(' or '#') && TryFancyItem(ref container) is not Start.None and var fancy) return fancy;
         if (char.IsAsciiLetter(c) || c > 127) return Start.None;
 
         bool inParagraph = container.Kind == BlockKind.Paragraph;
         switch (c)
         {
+            case '>' when _options.MultilineQuotes && container.Kind is BlockKind.Document or BlockKind.Paragraph && container.Parent is null or { Kind: BlockKind.Document } && _next == _src.Start && IsQuoteFence() && HasQuoteEnd():
+            {
+                var quote = AddChild(BlockKind.BlockQuote, container, _next);
+                if (quote is null) return Start.Stop;
+                quote.FenceChar = '>';
+                quote.FenceLength = 3;
+                quote.Marker = new Segment(Relative(_next), LineEnd - _next);
+                return Start.LineDone;
+            }
             case '>':
             {
                 var quote = AddChild(BlockKind.BlockQuote, container, _next);
@@ -807,6 +826,58 @@ public sealed class BlockParser
 
     // ---- Lists -------------------------------------------------------------------------------------------------
 
+    /// <summary>An ordered item whose marker CommonMark does not know. It interrupts a paragraph only inside of another item.</summary>
+    private Start TryFancyItem(ref Block container)
+    {
+        bool inParagraph = container.Kind == BlockKind.Paragraph;
+        if (inParagraph && container.Parent!.Kind != BlockKind.ListItem) return Start.None;
+        var line = Buffer.AsSpan(_next, LineEnd - _next);
+        var list = container;
+        ListMarker marker = default;
+        int length = 0;
+        if (list is { Kind: BlockKind.List, Ordered: true })
+        {
+            length = ListMarker.Read(line, list.ListStyle, out marker);
+            if (length > 0 && (marker.Delimiter != list.ListDelimiter || !HasSpace(line, length, marker))) length = 0;
+        }
+        if (length == 0)
+        {
+            length = ListMarker.Read(line, null, out marker);
+            if (length == 0 || marker.Style == ListStyle.Decimal && marker.Delimiter != '(' || !HasSpace(line, length, marker) || inParagraph && line[length..].Trim(" \t").Length == 0) return Start.None;
+            // Inside of an item only a list from the start, so that a year in parentheses stays text.
+            var owner = container.Kind is BlockKind.List or BlockKind.Paragraph ? container.Parent! : container;
+            if (marker.Value != 1 && owner.Kind != BlockKind.Document) return Start.None;
+        }
+        return AddItem(ref container, true, marker, length);
+
+        static bool HasSpace(ReadOnlySpan<char> line, int length, ListMarker marker)
+        {
+            var behind = line[length..];
+            var text = behind.TrimStart(" \t");
+            if (text.Length == 0) return true;
+            return behind.Length > 0 && (behind[0] == '\t' || behind.Length - text.Length >= marker.SpacesBefore(text));
+        }
+    }
+
+    private bool IsQuoteFence() => Buffer.AsSpan(_next, LineEnd - _next).TrimEnd(" \t").SequenceEqual(">>>");
+
+    private int _lastQuoteFence = -1;
+
+    /// <summary>Whether a later line closes a quote that would open here. The last such line of the text is searched only once.</summary>
+    private bool HasQuoteEnd()
+    {
+        if (_lastQuoteFence < 0)
+        {
+            _lastQuoteFence = 0;
+            var lines = new LineSource(_src.Text);
+            for (int at = _src.NextOffset; lines.Read(at); at = lines.NextOffset)
+            {
+                if (lines.End - lines.Start >= 3 && lines.Buffer[lines.Start] == '>' && lines.Buffer.AsSpan(lines.Start, lines.End - lines.Start).TrimEnd(" \t").SequenceEqual(">>>")) _lastQuoteFence = lines.Offset;
+            }
+        }
+        return _lastQuoteFence > _src.NextOffset;
+    }
+
     private Start TryListItem(ref Block container)
     {
         bool inParagraph = container.Kind == BlockKind.Paragraph;
@@ -824,22 +895,31 @@ public sealed class BlockParser
         if (i < LineEnd && !IsSpaceOrTab(Buffer[i])) return Start.None;
         if (inParagraph && Buffer.AsSpan(i, LineEnd - i).IndexOfAnyExcept(" \t") < 0) return Start.None;
 
-        int markerLength = i - _next, markerIndent = _indent, markerStart = _next;
+        return AddItem(ref container, ordered, new ListMarker(number, ListStyle.Decimal, c), i - _next);
+    }
 
+    private Start AddItem(ref Block container, bool ordered, ListMarker marker, int markerLength)
+    {
+        int markerIndent = _indent, markerStart = _next;
+        var (number, style, c) = marker;
         var list = container;
-        if (list.Kind != BlockKind.List || list.Ordered != ordered || list.ListDelimiter != c)
+        // "#." goes on with numbers.
+        if (ordered && list is { Kind: BlockKind.List, ListStyle: ListStyle.Default } && style == ListStyle.Decimal) style = ListStyle.Default;
+        if (list.Kind != BlockKind.List || list.Ordered != ordered || list.ListDelimiter != c || list.ListStyle != style)
         {
             var created = AddChild(BlockKind.List, container, _next);
             if (created is null) return Start.Stop;
             created.Ordered = ordered;
             created.ListDelimiter = c;
             created.ListStart = number;
+            created.ListStyle = style;
             list = created;
         }
         var item = AddChild(BlockKind.ListItem, list, _next)!;
         item.Ordered = ordered;
         item.ListDelimiter = c;
         item.ListStart = number;
+        item.ListStyle = style;
         item.MarkerOffset = markerIndent;
 
         AdvanceNextNonspace();
@@ -862,7 +942,8 @@ public sealed class BlockParser
         {
             item.Padding = markerLength + spaces;
         }
-        item.Marker = new Segment(Relative(markerStart), Math.Min(_pos, LineEnd) - markerStart);
+        // All of the space of an empty item belongs to its marker, so that text typed behind it lines up as meant.
+        item.Marker = new Segment(Relative(markerStart), Math.Min(blankItem ? spacesPos + 4 : _pos, LineEnd) - markerStart);
         container = item;
         _itemStartedHere = item;
         return Start.Container;

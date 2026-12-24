@@ -43,6 +43,7 @@ internal sealed partial class EditorView : FrameworkElement
         InitializeInputMethod();
         session.SelectionChanged += OnSelectionChanged;
         session.Markdown.BlocksChanged += OnBlocksChanged;
+        session.FoldingChanged += (_, _) => RefreshFolding();
         session.Document.Changed += OnTextChanged;
         ResetMap();
     }
@@ -160,6 +161,11 @@ internal sealed partial class EditorView : FrameworkElement
 
     private void Estimate(int index)
     {
+        if (Session.IsHidden(index))
+        {
+            _map.Set(index, 0, 0, 0);
+            return;
+        }
         var block = Session.Markdown.Blocks[index];
         double line = Session.SourceMode ? Palette.Style(new TextRole(TextRoleKind.Source)).LineHeight : Palette.TypographyOf.LineHeight;
         double perLine = Math.Max(1, ColumnWidth / (Palette.FontSize * _averageAdvance));
@@ -220,10 +226,26 @@ internal sealed partial class EditorView : FrameworkElement
     private int _activeBlock = -1;
     private int _activeBlank = -1;
 
+    /// <summary>Applies what is folded to all blocks. Only needed while something is folded, or when that changes.</summary>
+    private void RefreshFolding()
+    {
+        for (int i = 0; i < Session.Markdown.Blocks.Count; i++)
+        {
+            if (Session.Markdown.Blocks[i].ViewState is not BlockLayout layout || layout.Version != _version) Estimate(i);
+            else
+            {
+                RefreshVisibility(i);
+                LayoutOf(i);
+            }
+        }
+        Invalidate();
+    }
+
     /// <summary>Whether a unit takes part in the layout. Sources of previews and spare blank lines only show up around the caret.</summary>
     private bool IsUnitVisible(EditorUnit unit, int block)
     {
         // Paper has no use for the language of code, for definitions of links and for blank lines.
+        if (Session.IsHidden(block)) return false;
         if (Palette.Page is not null && (unit.Kind is UnitKind.Fence or UnitKind.Blank || unit.Leaf.Kind == BlockKind.LinkDefinition)) return false;
         switch (unit.Kind)
         {
@@ -275,6 +297,7 @@ internal sealed partial class EditorView : FrameworkElement
         for (int i = 0; i < e.Added.Count; i++) Estimate(e.Index + i);
         _activeBlock = -1;
         _activeLeaf = null;
+        if (Session.HasFolds) RefreshFolding();
         Invalidate();
         if (!_revealAfterParsing || Session.Markdown.IsParsing) return;
         _revealAfterParsing = false;
@@ -366,6 +389,11 @@ internal sealed partial class EditorView : FrameworkElement
     {
         while (true)
         {
+            if (Session.IsHidden(block, out var hidden))
+            {
+                if (hidden.To >= Session.Markdown.Blocks.Count) return null;
+                (block, index) = (hidden.To, -1);
+            }
             int next = LayoutOf(block).NextVisible(index);
             if (next >= 0) return (block, next);
             if (++block >= Session.Markdown.Blocks.Count) return null;
@@ -377,6 +405,7 @@ internal sealed partial class EditorView : FrameworkElement
     {
         while (true)
         {
+            if (Session.IsHidden(block, out var hidden)) (block, index) = (hidden.From - 1, LayoutOf(hidden.From - 1).Units.Length);
             int previous = LayoutOf(block).PreviousVisible(index);
             if (previous >= 0) return (block, previous);
             if (--block < 0) return null;

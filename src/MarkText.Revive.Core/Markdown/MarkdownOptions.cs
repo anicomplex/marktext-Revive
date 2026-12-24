@@ -13,6 +13,12 @@ public sealed record MarkdownOptions
     public bool Highlight { get; init; }
     public bool InlineDiff { get; init; }
     public bool GitHubAlerts { get; init; }
+
+    /// <summary>Pandoc's ordered lists with letters, Roman numerals and parentheses.</summary>
+    public bool FancyLists { get; init; }
+
+    /// <summary>GitLab's quotes between two lines of "&gt;&gt;&gt;".</summary>
+    public bool MultilineQuotes { get; init; }
     public bool Emoji { get; init; } = true;
     public bool ExtendedAutolinks { get; init; } = true;
 

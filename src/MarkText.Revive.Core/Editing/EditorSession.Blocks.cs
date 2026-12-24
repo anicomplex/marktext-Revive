@@ -33,6 +33,45 @@ public sealed partial class EditorSession
     private static ListKind KindOf(Block item) =>
         item.Task != TaskState.None ? ListKind.Task : item.Parent!.Ordered ? ListKind.Ordered : ListKind.Bullet;
 
+    /// <summary>Takes the empty lines at both ends out of all fenced code.</summary>
+    public void TrimCodeBlocks()
+    {
+        var edits = new List<(int Start, int End, string Text)>();
+        int origin = 0;
+        foreach (var top in Markdown.Blocks)
+        {
+            foreach (var child in top.Children)
+            {
+                foreach (var block in child.Descendants().Prepend(child))
+                {
+                    if (block is not { Kind: BlockKind.CodeBlock, IsFenced: true, IsClosed: true, Lines.Count: > 0 }) continue;
+                    int first = 0, last = block.Lines.Count - 1;
+                    while (first <= last && block.Lines[first].Length == 0) first++;
+                    while (last > first && block.Lines[last].Length == 0) last--;
+                    int opening = Text.LineOf(origin + block.Marker.Start);
+                    if (first > 0) edits.Add((Text.LineStart(opening + 1), Text.LineStart(opening + 1 + first), string.Empty));
+                    if (first <= last && last < block.Lines.Count - 1) edits.Add((Text.LineStart(opening + 2 + last), Text.LineStart(opening + 1 + block.Lines.Count), string.Empty));
+                }
+            }
+            origin += top.Length;
+        }
+        if (edits.Count == 0) return;
+        Edit(EditKind.Other, () =>
+        {
+            int anchor = Moved(_selection.Anchor), active = Moved(_selection.Active);
+            ApplyJoined(edits);
+            return new Selection(anchor, active);
+        });
+
+        int Moved(int offset)
+        {
+            int removed = 0;
+            foreach (var (start, end, _) in edits)
+                if (start < offset) removed += Math.Min(offset, end) - start;
+            return offset - removed;
+        }
+    }
+
     // ---- Shared helpers ----------------------------------------------------------------------------------------
 
     /// <summary>
@@ -328,12 +367,15 @@ public sealed partial class EditorSession
 
     private string NewMarker(ListKind kind, int number) => kind switch
     {
-        ListKind.Ordered => $"{number}{Settings.OrderDelimiter} ",
-        ListKind.Task => $"{Settings.BulletMarker} [ ] ",
-        _ => $"{Settings.BulletMarker} ",
+        ListKind.Ordered => Padded($"{number}{Settings.OrderDelimiter}"),
+        ListKind.Task => Padded(Settings.BulletMarker.ToString()) + "[ ] ",
+        _ => Padded(Settings.BulletMarker.ToString()),
     };
 
-    private static int MarkerWidth(ListKind kind, string marker) => kind == ListKind.Task ? 2 : marker.Length;
+    /// <summary>The space behind the marker of a new list, by which nested blocks are indented.</summary>
+    private string Padded(string marker) => marker + new string(' ', Settings.ListIndentation == 0 ? Math.Max(1, 4 - marker.Length) : Settings.ListIndentation);
+
+    private static int MarkerWidth(ListKind kind, string marker) => kind == ListKind.Task ? marker.Length - 4 : marker.Length;
 
     public void ToggleList(ListKind kind)
     {
@@ -349,7 +391,7 @@ public sealed partial class EditorSession
             else ConvertList(units[0], item.Parent!, kind);
             return;
         }
-        units.RemoveAll(static u => u.Unit.Kind is UnitKind.Rule || u.Unit.Kind == UnitKind.Blank && !u.Unit.IsShown && false);
+        units.RemoveAll(static u => u.Unit.Kind is UnitKind.Rule);
         if (units.Count == 0) return;
         if (units is [{ Unit.Kind: UnitKind.Blank }])
         {
@@ -415,7 +457,7 @@ public sealed partial class EditorSession
                 int content = item.Task != TaskState.None ? origin + item.TaskOffset + 3 - start : origin + item.Marker.End - start;
                 content = Math.Min(content, text.Length);
                 while (item.Task != TaskState.None && content < text.Length && text[content] == ' ') content++;
-                string marker = NewMarker(kind, list.Ordered ? NumberOf(origin, item) : index + 1);
+                string marker = NewMarker(kind, list.Ordered ? item.ListStart : index + 1);
                 width = MarkerWidth(kind, marker);
                 return text[..at] + marker + text[content..];
             }
@@ -486,12 +528,38 @@ public sealed partial class EditorSession
     public void ToggleTask(int origin, Block item)
     {
         if (item.Task == TaskState.None || IsReadOnly) return;
-        int at = origin + item.TaskOffset + 1;
+        bool isChecked = item.Task != TaskState.Checked;
+        var changed = new SortedDictionary<int, bool> { [item.TaskOffset] = isChecked };
+        if (Settings.AutoCheck)
+        {
+            Descend(item);
+            // A task is done when everything below it is.
+            for (var inner = item; inner.Parent is { Parent: { Kind: BlockKind.ListItem, Task: not TaskState.None } above } list; inner = above)
+            {
+                bool all = ItemsOf(list).TrueForAll(i => i.Task == TaskState.None || (changed.TryGetValue(i.TaskOffset, out bool now) ? now : i.Task == TaskState.Checked));
+                if (all == (above.Task == TaskState.Checked)) break;
+                changed[above.TaskOffset] = all;
+            }
+        }
         Edit(EditKind.Other, () =>
         {
-            Document.Replace(at, 1, item.Task == TaskState.Checked ? " " : "x");
+            ApplyJoined([.. changed.Select(c => (origin + c.Key + 1, origin + c.Key + 2, c.Value ? "x" : " "))]);
             return _selection;
         });
+
+        void Descend(Block above)
+        {
+            foreach (var list in above.Children)
+            {
+                if (list.Kind != BlockKind.List) continue;
+                foreach (var child in ItemsOf(list))
+                {
+                    if (child.Task == TaskState.None) continue;
+                    if (child.Task == TaskState.Checked != isChecked) changed[child.TaskOffset] = isChecked;
+                    Descend(child);
+                }
+            }
+        }
     }
 
     /// <summary>Tab and Shift+Tab on list items. Returns false when the keys mean something else here.</summary>
@@ -523,9 +591,10 @@ public sealed partial class EditorSession
         int first = Text.LineOf(origin + moved[0].Start), last = Text.LineOf(origin + moved[^1].End);
         // An ordered list inside a paragraph has to start with 1, a list that is already there continues.
         var nested = parent.Children.FindLast(static c => c.Kind != BlockKind.Blank);
-        int number = nested is { Kind: BlockKind.List, Ordered: true } ? NumberOf(origin, ItemsOf(nested)[^1]) + 1 : 1;
+        var (style, delimiter) = nested is { Kind: BlockKind.List, Ordered: true } ? (nested.ListStyle, nested.ListDelimiter) : SublistMarker(unit, list);
+        int number = nested is { Kind: BlockKind.List, Ordered: true } ? ItemsOf(nested)[^1].ListStart + 1 : 1;
         bool countsUp = list.Ordered && CountsUp(unit, list);
-        int following = NumberOf(origin, moved[0]);
+        int following = moved[0].ListStart;
         Edit(EditKind.Other, () =>
         {
             if (countsUp) RenumberAfter(unit, moved[^1], following);
@@ -536,15 +605,33 @@ public sealed partial class EditorSession
                 if (string.IsNullOrWhiteSpace(text[column..]) && line != first) return text;
                 if (list.Ordered && at < moved.Count && origin + moved[at].Start >= start && origin + moved[at].Start <= start + text.Length)
                 {
-                    int marker = origin + moved[at].Marker.Start - start, digits = marker;
-                    while (digits < text.Length && char.IsAsciiDigit(text[digits])) digits++;
-                    text = text[..marker] + (number + at) + text[digits..];
+                    int marker = origin + moved[at].Marker.Start - start, behind = Math.Min(text.Length, marker + moved[at].Marker.Length);
+                    string old = text[marker..behind];
+                    var wanted = new ListMarker(number + at, style, delimiter);
+                    // The content keeps its column where the new marker leaves enough space for that.
+                    string written = wanted.ToString(), body = text[behind..];
+                    text = text[..marker] + written + new string(' ', old.EndsWith('\t') ? wanted.SpacesBefore(body) : Math.Max(wanted.SpacesBefore(body), old.Length - written.Length)) + body;
                     at++;
                 }
                 return text[..column] + indent + text[column..];
             });
         });
         return true;
+    }
+
+    /// <summary>Below an outline that starts with "I." every depth has its own style, elsewhere a new list looks like the one around it.</summary>
+    private static (ListStyle Style, char Delimiter) SublistMarker(UnitRef unit, Block list)
+    {
+        int depth = 0;
+        Block? root = null;
+        foreach (var container in unit.Unit.Containers)
+        {
+            if (container.Kind != BlockKind.List) continue;
+            root ??= container;
+            depth++;
+            if (container == list) break;
+        }
+        return root is { Ordered: true, ListStyle: ListStyle.UpperRoman } ? ListMarker.Outline(depth) : (list.ListStyle, list.ListDelimiter);
     }
 
     private bool Outdent(UnitRef unit, Block list, List<Block> moved)
@@ -555,8 +642,8 @@ public sealed partial class EditorSession
         var outer = unit.Unit.Containers[..Array.IndexOf(unit.Unit.Containers, parentList)];
         int first = Text.LineOf(origin + moved[0].Start), last = Text.LineOf(origin + moved[^1].End);
         bool countsUp = parentList.Ordered && CountsUp(unit, parentList);
-        int number = NumberOf(origin, parent);
-        bool sameKind = parentList.Ordered == list.Ordered && parentList.ListDelimiter == list.ListDelimiter;
+        int number = parent.ListStart;
+        bool sameKind = parentList.Ordered == list.Ordered && parentList.ListDelimiter == list.ListDelimiter && parentList.ListStyle == list.ListStyle;
         Edit(EditKind.Other, () =>
         {
             if (countsUp) RenumberAfter(unit, parent, number + 1 + moved.Count);
@@ -570,8 +657,9 @@ public sealed partial class EditorSession
                 {
                     var item = moved[at++];
                     if (sameKind && !parentList.Ordered) return text[..column] + text[(column + spaces)..];
-                    string marker = parentList.Ordered ? $"{(countsUp ? number + at : number)}{parentList.ListDelimiter} " : $"{parentList.ListDelimiter} ";
                     int content = Math.Min(text.Length, origin + item.Marker.End - start);
+                    var next = new ListMarker(countsUp ? number + at : number, parentList.ListStyle, parentList.ListDelimiter);
+                    string marker = parentList.Ordered ? next.ToString() + new string(' ', next.SpacesBefore(text.AsSpan(content))) : $"{parentList.ListDelimiter} ";
                     shift = marker.Length - item.ContentIndent;
                     return text[..column] + marker + text[content..];
                 }

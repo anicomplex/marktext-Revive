@@ -6,7 +6,7 @@ namespace MarkText.Revive.Tests;
 
 public class IncrementalParsingTests
 {
-    private static readonly MarkdownOptions s_all = MarkdownOptions.Default with { Footnotes = true, GitHubAlerts = true };
+    private static readonly MarkdownOptions s_all = MarkdownOptions.Default with { Footnotes = true, GitHubAlerts = true, FancyLists = true, MultilineQuotes = true };
 
     // Pieces that open, close, continue or interrupt each kind of block, so random edits hit the hard transitions.
     private static readonly string[] s_pieces =
@@ -14,6 +14,7 @@ public class IncrementalParsingTests
         "text", "中文段落", "\n", "\n", "\n\n", "\n\n", " ", "  ", "    ", "\t", "# ", "## h\n", "- ", "* ", "+ x\n", "1. ", "2) y\n", "> ", ">", "> q\n",
         "```\n", "```js\n", "~~~\n", "$$\n", "---\n", "===\n", "***\n", "| a | b |\n", "| - | - |\n", "|c|d|\n", "<div>\n", "</div>\n", "<!--", "-->\n",
         "[a]: /url\n", "[a]", "[^n]: note\n", "- [ ] task\n", "- [x]\n", "\\", "`", "**b**", "<pre>\n", "</pre>\n", "+++\n",
+        ">>>\n", ">>>\n", ">>", "a. x\n", "i. ", "ii) y\n", "(1) ", "#. z\n", "A.  ",
     ];
 
     private static string Dump(IReadOnlyList<TopBlock> blocks)
@@ -31,7 +32,7 @@ public class IncrementalParsingTests
         void Dump(Block block, int depth)
         {
             builder.Append(' ', depth * 2).Append(block.Kind).Append(' ').Append(block.Start).Append('-').Append(block.End)
-                .Append(" L").Append(block.Level).Append(" loose=").Append(block.Loose).Append(" task=").Append(block.Task).Append(" closed=").Append(block.IsClosed)
+                .Append(" L").Append(block.Level).Append(" loose=").Append(block.Loose).Append(" list=").Append(block.ListStyle).Append(block.ListStart).Append(" task=").Append(block.Task).Append(" closed=").Append(block.IsClosed)
                 .Append(' ').AppendJoin(',', block.Lines.Select(l => $"{l.Start}+{l.Length}/{l.Pad}"));
             if (block.Rows is { } rows) builder.AppendJoin(';', rows.Select(r => string.Join(',', r.Cells.Select(c => $"{c.Start}+{c.Length}"))));
             builder.Append('\n');
