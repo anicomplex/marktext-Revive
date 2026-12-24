@@ -44,9 +44,9 @@ internal sealed partial class EditorTools
         _view.KeyIntercepted += OnKey;
         _view.ImageClicked += ShowImageBar;
         _view.LostKeyboardFocus += (_, _) => Queue();
+        _view.AddHandler(UIElement.MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, _) => Queue()), true);
         _pane.PreviewMouseMove += (_, e) => OnMouseMove(e);
         _pane.MouseLeave += (_, _) => HideHovered();
-        _pane.PreviewMouseLeftButtonUp += (_, _) => Queue();
         _pane.PreviewMouseLeftButtonDown += (_, e) =>
         {
             if (IsOverTool(e.OriginalSource)) return;
@@ -156,13 +156,12 @@ internal sealed partial class EditorTools
     private void UpdateSuggestions(bool edited)
     {
         if (!edited && !_suggestions.IsVisible && !IsInEmptyFence()) return;
+        if (edited) _dismissed = -1;
         if (!CanEdit || !_view.IsKeyboardFocused || !_session.Selection.IsEmpty || _view.IsComposing || Find() is not { } found || found.Items.Count == 0 || found.Start == _dismissed)
         {
-            if (!_view.IsComposing && Find()?.Start != _dismissed) _dismissed = -1;
             _suggestions.Visibility = Visibility.Collapsed;
             return;
         }
-        _dismissed = -1;
         _suggestionStart = found.Start;
         _suggestions.Show(found.Items);
         if (_view.CaretBounds(found.Start) is not { } at) return;
@@ -416,7 +415,8 @@ internal sealed partial class EditorTools
         }
         _tableBar.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         // Above the table, or at the top of the window while its first rows are out of view, but never over the caret.
-        double y = Math.Max(0, leaf.Bounds.Top - _tableBar.DesiredSize.Height);
+        double height = _tableBar.DesiredSize.Height, y = Math.Max(0, leaf.Bounds.Top - height);
+        if (leaf.Bounds.Top >= 0 && leaf.Bounds.Top < height && leaf.Bounds.Bottom + height < _view.ActualHeight) y = leaf.Bounds.Bottom + 4;
         if (_view.CaretBounds(_session.Caret) is { } caret && y + _tableBar.DesiredSize.Height > caret.Top && y < caret.Bottom) y = leaf.Bounds.Bottom;
         Place(_tableBar, new Point(leaf.Bounds.Left - 4, y));
 
@@ -445,6 +445,7 @@ internal sealed partial class EditorTools
 
     private Border? _imageBar;
     private Thumb? _imageHandle;
+    private Border? _imageFrame;
     private EditorTarget? _image;
 
     private void ShowImageBar(EditorTarget target)
@@ -499,11 +500,9 @@ internal sealed partial class EditorTools
         }
     }
 
-    private void ViewImage(EditorTarget target)
-    {
-        string address = ImageStore.Resolve(ImageAttributes.Read(target.Run.Node)?.Source ?? "", _tab.Folder);
-        MediaViewer.Show(_window, _services.Editor.Images.Get(address));
-    }
+    private ImageEntry EntryOf(EditorTarget target) => _services.Editor.Images.Get(ImageStore.Resolve(ImageAttributes.Read(target.Run.Node)?.Source ?? "", _tab.Folder));
+
+    private void ViewImage(EditorTarget target) => MediaViewer.Show(_window, EntryOf(target));
 
     private void UpdateImageBar()
     {
@@ -516,16 +515,28 @@ internal sealed partial class EditorTools
         if (_view.CaretBounds(target.Start) is not { } start)
         {
             _imageBar!.Visibility = _imageHandle!.Visibility = Visibility.Collapsed;
+            _imageFrame?.Visibility = Visibility.Collapsed;
             return;
         }
         var bounds = new Rect(start.X, target.Bounds.Top, target.Bounds.Width, target.Bounds.Height);
         if (_hoverOffset != _view.VerticalOffset) bounds.Offset(0, _hoverOffset - _view.VerticalOffset);
+        // The line is taller than the picture that stands on its baseline.
+        if (EntryOf(target) is { State: ImageState.Ready, Size: { Width: > 0 } size }) bounds.Height = Math.Min(bounds.Height, bounds.Width * size.Height / size.Width);
         _image = target with { Bounds = bounds };
         _imageBar!.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double y = bounds.Top - _imageBar.DesiredSize.Height;
         Place(_imageBar, new Point(bounds.Left + (bounds.Width - _imageBar.DesiredSize.Width) / 2, y >= 0 ? y : Math.Min(bounds.Bottom, _view.ActualHeight - _imageBar.DesiredSize.Height)));
         if (_imageHandle!.Parent is null) _pane.Overlay.Children.Add(_imageHandle);
         _imageHandle.Visibility = bounds.Width > 0 ? Visibility.Visible : Visibility.Collapsed;
+        if (_imageFrame is null)
+        {
+            _imageFrame = new Border { BorderThickness = new Thickness(2), CornerRadius = new CornerRadius(2), IsHitTestVisible = false }.Style(Border.BorderBrushProperty, "themeColor");
+            _pane.Overlay.Children.Insert(0, _imageFrame);
+        }
+        _imageFrame.Visibility = _imageHandle.Visibility;
+        (_imageFrame.Width, _imageFrame.Height) = (bounds.Width + 4, bounds.Height + 4);
+        Canvas.SetLeft(_imageFrame, bounds.Left - 2);
+        Canvas.SetTop(_imageFrame, bounds.Top - 2);
         Canvas.SetLeft(_imageHandle, bounds.Right - 6);
         Canvas.SetTop(_imageHandle, bounds.Bottom - 6);
     }
@@ -535,5 +546,6 @@ internal sealed partial class EditorTools
         _image = null;
         _imageBar = Remove(_imageBar);
         _imageHandle = Remove(_imageHandle);
+        _imageFrame = Remove(_imageFrame);
     }
 }

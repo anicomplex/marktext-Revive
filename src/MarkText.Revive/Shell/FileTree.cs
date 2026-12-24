@@ -41,6 +41,7 @@ internal sealed class FileTree : ListBox
     public FileTree(MainWindow window)
     {
         _window = window;
+        SetResourceReference(StyleProperty, typeof(ListBox));
         ItemsSource = _rows;
         SelectionMode = SelectionMode.Single;
         AllowDrop = true;

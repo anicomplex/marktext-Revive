@@ -329,8 +329,4 @@ internal sealed class DocumentTab : INotifyPropertyChanged
         _counting?.Cancel();
         DropDraft();
     }
-
-    // ---- Search ------------------------------------------------------------------------------------------------
-
-    public List<SearchMatch> Matches { get; set; } = [];
 }

@@ -1,0 +1,319 @@
+using System.IO;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using MarkText.Revive.Core.Export;
+using MarkText.Revive.Core.IO;
+using MarkText.Revive.Core.Settings;
+using MarkText.Revive.Core.Theming;
+using MarkText.Revive.Shell;
+
+namespace MarkText.Revive.UiTests;
+
+/// <summary>Uses the application the way a person does, down to the files on disk.</summary>
+internal static class ShellTests
+{
+    private const string Sample = """
+        ---
+        title: Sample
+        ---
+
+        # Sample 示例
+
+        Some *text* with **bold**, `code`, a [link](https://example.com "Title") and a formula $x^2$. 中文内容。
+
+        ## Lists
+
+        - [ ] open
+        - [x] done
+
+        1. first
+        2. second
+           - nested
+
+        ## Table
+
+        | Name | Value | 说明 |
+        |:-----|------:|:----:|
+        | one  |     1 | 甲 |
+        | two  |     2 | 乙 |
+
+        ### Code
+
+        ```js
+        const a = 1 // comment
+        ```
+
+        ```mermaid
+        graph TD
+          A[Start] --> B{Choice}
+          B -->|yes| C[End]
+        ```
+
+        > A quote with 中文.
+
+        $$
+        \sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+        $$
+
+        Last paragraph.
+
+        """;
+
+    [UiTest]
+    private static void EditsAreSavedWithTheFormatOfTheFile()
+    {
+        using var desk = new Desk();
+        string path = Path.Combine(desk.Folder, "windows.md");
+        File.WriteAllBytes(path, [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes("# Title\r\n\r\n\r\ntext  \r\n* odd   list\r\n")]);
+        var tab = desk.Open(path);
+        Check.That(!tab.IsModified, "a file that was only opened counts as modified");
+        tab.View!.Execute(static s => s.MoveTo(7));
+        tab.View.Execute(static s => s.TypeText("!"));
+        Check.That(tab.IsModified, "the edit was not noticed");
+        desk.Run("file.save");
+        Desk.Wait(() => !tab.IsModified, "saving");
+        Check.Equal("\uFEFF# Title!\r\n\r\n\r\ntext  \r\n* odd   list\r\n", Encoding.UTF8.GetString(File.ReadAllBytes(path)), "file");
+    }
+
+    [UiTest]
+    private static void AChangeOnDiskIsLoadedWhenNothingWasEdited()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", "one\n");
+        File.WriteAllText(tab.Path!, "one\ntwo\n");
+        Desk.Wait(() => tab.Session!.Text.ToString() == "one\ntwo\n", "the new content");
+        Check.That(!tab.IsModified, "the reloaded file counts as modified");
+    }
+
+    [UiTest]
+    private static void TabsOpenSwitchAndClose()
+    {
+        using var desk = new Desk();
+        for (int i = 0; i < 5; i++) desk.Open($"file{i}.md", $"# File {i}\n\ntext {i}\n");
+        Check.Equal(5, desk.Window.Tabs.Count, "tabs");
+        desk.Run("tabs.switchToFirst");
+        Check.Equal("file0.md", desk.Window.ActiveTab!.Title, "active tab");
+        desk.Run("tabs.cycleBackward");
+        Check.Equal("file4.md", desk.Window.ActiveTab!.Title, "active tab");
+        Desk.Shot("shell-tabs");
+        desk.Run("file.close-tab");
+        Desk.Wait(() => desk.Window.Tabs.Count == 4, "closing");
+        desk.Open(Path.Combine(desk.Folder, "file1.md"));
+        Check.Equal(4, desk.Window.Tabs.Count, "tabs after opening an open file");
+    }
+
+    [UiTest]
+    private static void TheSideBarShowsFilesAndSearchesThem()
+    {
+        using var desk = new Desk();
+        desk.Write("docs/guide.md", "# Guide\n\nneedle here\n");
+        desk.Write("docs/deep/other.md", "nothing\n");
+        desk.Write("readme.md", "a needle and another needle\n");
+        desk.Window.OpenFolder(desk.Folder);
+        Desk.Wait(() => Desk.Find<FileRow>(desk.Window).Count() >= 3, "the file tree");
+        desk.Open(Path.Combine(desk.Folder, "docs/deep/other.md"));
+        Desk.Pause(300);
+        Desk.Shot("shell-sidebar");
+        Desk.CheckTexts(desk.Window, "the side bar");
+        desk.Window.SideBar.ShowSearch("needle");
+        Desk.Wait(() => Desk.Find<SearchRowView>(desk.Window).Count() >= 4, "search results");
+        Desk.Shot("shell-search");
+    }
+
+    [UiTest]
+    private static void FindAndReplaceWorkInTheDocument()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", "cat dog cat\n\n**cat**\n");
+        desk.Run("edit.replace");
+        var boxes = Desk.Find<TextBox>(desk.Window.Find).ToList();
+        boxes[0].Text = "cat";
+        Desk.Wait(() => tab.View!.Matches.Count == 3, "three matches");
+        boxes[1].Text = "bird";
+        Desk.Shot("shell-find");
+        Desk.CheckTexts(desk.Window, "the find bar");
+        Desk.Find<Button>(desk.Window.Find).Last(static b => b.IsVisible && b.IsEnabled && System.Windows.Automation.AutomationProperties.GetName(b) == AppServices.Current["search.replaceAll"]).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Desk.Wait(() => tab.Session!.Text.ToString() == "bird dog bird\n\n**bird**\n", "replacing");
+        tab.View!.Execute(static s => s.Undo());
+        Check.Equal("cat dog cat\n\n**cat**\n", tab.Session!.Text.ToString(), "text after one undo");
+    }
+
+    [UiTest]
+    private static void SourceModeKeepsTextAndPosition()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", Sample);
+        int at = tab.Session!.Text.ToString().IndexOf("nested", StringComparison.Ordinal);
+        tab.View!.Execute(s => s.MoveTo(at));
+        desk.Run("view.source-code-mode");
+        Desk.Shot("shell-source");
+        Check.Equal(at, tab.Session.Caret, "caret in the source");
+        desk.Run("view.source-code-mode");
+        Check.Equal(Sample.Replace("\r\n", "\n", StringComparison.Ordinal), tab.Session.Text.ToString(), "text");
+        Check.Equal(at, tab.Session.Caret, "caret afterwards");
+    }
+
+    [UiTest]
+    private static void EveryThemeAndLanguageCanBeShown()
+    {
+        using var desk = new Desk();
+        desk.Open("a.md", Sample);
+        desk.Services.Preferences.Set("tocVisible", true);
+        foreach (string theme in (string[])[.. Theme.Light, .. Theme.Dark])
+        {
+            desk.Services.Preferences.Set("theme", theme);
+            Desk.Settle();
+            Check.Equal(theme, desk.Services.Theme.Id, "theme");
+            if (theme is "dark" or "ulysses" or "nord") Desk.Shot("shell-theme-" + theme);
+        }
+        foreach (var (code, _) in Core.Settings.Localization.Languages)
+        {
+            desk.Services.Preferences.Set("language", code);
+            Desk.Settle();
+            Desk.CheckTexts(desk.Window, "the window in " + code);
+        }
+    }
+
+    [UiTest]
+    private static void EveryMenuOpens()
+    {
+        using var desk = new Desk(static s =>
+        {
+            s.Preferences.Set("githubAlerts", true);
+            s.Preferences.Set("showPandocConvert", true);
+        });
+        desk.Open("a.md", Sample);
+        desk.Services.Preferences.Set("language", "zh-CN");
+        Desk.Settle();
+        Desk.Find<Button>(desk.Window).First(b => System.Windows.Automation.AutomationProperties.GetName(b) == AppServices.Current["menu.file.file"] || b.Content is Icon { Name_: "menu" }).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Desk.Settle();
+        Desk.Shot("shell-menu");
+        foreach (var menu in Desk.OpenMenus())
+        {
+            foreach (var item in menu.Items.OfType<MenuItem>().ToList())
+            {
+                item.IsSubmenuOpen = true;
+                Desk.Settle();
+                Check.That(item.Items.Count > 0, item.Header + " is empty");
+                foreach (var inner in item.Items.OfType<MenuItem>()) Check.That(inner.Header is not string text || !text.StartsWith("menu.", StringComparison.Ordinal) && !text.StartsWith("commands.", StringComparison.Ordinal), "missing text " + inner.Header);
+                if (item == menu.Items[2]) Desk.Shot("shell-menu-paragraph");
+            }
+            menu.IsOpen = false;
+        }
+    }
+
+    /// <summary>Runs all commands that do not ask anything on a document, to see that none of them breaks it.</summary>
+    [UiTest]
+    private static void CommandsLeaveAValidDocument()
+    {
+        using var desk = new Desk(static s =>
+        {
+            foreach (string key in (string[])["githubAlerts", "footnote", "superSubScript", "highlightSyntax"]) s.Preferences.Set(key, true);
+        });
+        string text = Sample.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var tab = desk.Open("a.md", text);
+        string[] places = ["Sample 示", "bold", "nested", "one  ", "const", "graph", "quote", "Last"];
+        foreach (string id in desk.Window.Commands.Keys.Where(static c => c.StartsWith("paragraph.", StringComparison.Ordinal) || c.StartsWith("format.", StringComparison.Ordinal) || c is "edit.duplicate" or "edit.create-paragraph" or "edit.delete-paragraph"))
+        {
+            if (id is "paragraph.table" or "format.image") continue;
+            foreach (string place in places)
+            {
+                tab.View!.Execute(s => s.Select(text.IndexOf(place, StringComparison.Ordinal), text.IndexOf(place, StringComparison.Ordinal) + place.TrimEnd().Length));
+                var command = desk.Window.Commands[id];
+                if (!command.IsEnabled) continue;
+                try { command.Run(); }
+                catch (Exception e) { throw new CheckFailedException($"{id} at “{place}”: {e}"); }
+                tab.View.EnsureValid();
+                while (tab.Session!.Document.CanUndo) tab.View.Execute(static s => s.Undo());
+                Check.Equal(text, tab.Session.Text.ToString(), $"text after undoing {id} at “{place}”");
+            }
+        }
+    }
+
+    [UiTest]
+    private static void ThePreferencesShowEveryCategory()
+    {
+        using var desk = new Desk();
+        PreferencesWindow.Open(desk.Window);
+        var window = Application.Current.Windows.OfType<PreferencesWindow>().Single();
+        (window.Left, window.Top) = (0, 0);
+        var list = Desk.Find<ListBox>(window).First();
+        for (int i = 0; i < list.Items.Count; i++)
+        {
+            list.SelectedIndex = i;
+            Desk.Settle();
+            Desk.CheckTexts(window, "category " + i);
+            Desk.Shot("preferences-" + i, 940, 700);
+        }
+        window.Close();
+        Desk.Settle();
+    }
+
+    [UiTest]
+    private static void PdfAndHtmlFilesAreWritten()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", Sample + "\n\n[TOC]\n");
+        string pdf = Path.Combine(Program.ShotFolder ?? desk.Folder, "export.pdf"), html = Path.Combine(Program.ShotFolder ?? desk.Folder, "export.html");
+        var settings = new ExportSettings { FooterType = 1, FooterTextCenter = "Footer 页脚", HeaderType = 2, HeaderTextLeft = "Left", HeaderTextRight = "Right" };
+        var task = MarkText.Revive.Printing.PagePrinter.ExportPdfAsync(Exporting.JobOf(desk.Window, tab, settings), pdf);
+        Desk.Wait(() => task.IsCompleted, "the PDF file", 40_000);
+        task.GetAwaiter().GetResult();
+        string start = Encoding.Latin1.GetString(File.ReadAllBytes(pdf));
+        Check.That(start.StartsWith("%PDF-1.", StringComparison.Ordinal) && start.TrimEnd().EndsWith("%%EOF", StringComparison.Ordinal), "not a PDF file");
+        var write = Exporting.WriteHtmlAsync(desk.Window, tab, settings, null, html);
+        Desk.Wait(() => write.IsCompleted, "the HTML file");
+        write.GetAwaiter().GetResult();
+        string page = File.ReadAllText(html);
+        Check.That(page.Contains("<svg", StringComparison.Ordinal) && page.Contains("<math", StringComparison.Ordinal) && !page.Contains("<script", StringComparison.Ordinal), "the page is not complete");
+    }
+
+    [UiTest]
+    private static void UnsavedChangesComeBackAfterARestart()
+    {
+        string folder = Directory.CreateTempSubdirectory("revive-test-").FullName;
+        string path = Path.Combine(folder, "a.md");
+        File.WriteAllText(path, "saved\n");
+        using (var desk = new Desk(folder: folder, data: Path.Combine(folder, ".data")))
+        {
+            var tab = desk.Open(path);
+            tab.View!.Execute(static s => s.MoveTo(5));
+            tab.View.Execute(static s => s.TypeText(" and changed"));
+            var untitled = desk.Window.NewTab();
+            untitled.View!.Execute(static s => s.TypeText("never saved"));
+            // Nobody closes the window when the power goes out.
+            Desk.Wait(() => Directory.Exists(Path.Combine(desk.Data, "drafts")) && Directory.GetFiles(Path.Combine(desk.Data, "drafts")).Length >= 2, "the drafts");
+            Desk.Pause(1300);
+            CopyFolder(desk.Data, Path.Combine(folder, "copy"));
+            Directory.CreateDirectory(folder + "-2");
+            CopyFolder(folder, folder + "-2");
+        }
+        folder += "-2";
+        try
+        {
+            File.WriteAllText(path = Path.Combine(folder, "a.md"), "saved\n");
+            var sessions = new SessionStore(Path.Combine(folder, "copy")).Load();
+            using var again = new Desk(folder: folder, data: Path.Combine(folder, "copy"));
+            again.Window.RestoreTabs(sessions[0]);
+            Desk.Wait(() => again.Window.ActiveTab?.IsLoaded == true, "the restored tab");
+            Check.Equal("never saved", again.Window.ActiveTab!.Session!.Text.ToString(), "untitled document");
+            var first = again.Window.Tabs[0];
+            again.Window.Activate(first);
+            Desk.Wait(() => first.IsLoaded, "the first tab");
+            Check.Equal("saved and changed\n", first.Session!.Text.ToString(), "changed document");
+            Check.That(first.IsModified, "the recovered document counts as saved");
+        }
+        finally { if (Directory.Exists(folder)) Directory.Delete(folder, true); }
+    }
+
+    private static void CopyFolder(string from, string to)
+    {
+        foreach (string file in Directory.GetFiles(from, "*", SearchOption.AllDirectories).Where(f => !f.StartsWith(to, StringComparison.Ordinal)))
+        {
+            string target = Path.Combine(to, Path.GetRelativePath(from, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target, true);
+        }
+    }
+}

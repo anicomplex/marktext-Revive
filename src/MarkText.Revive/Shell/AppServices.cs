@@ -113,6 +113,8 @@ internal sealed class AppServices
     /// <summary>Makes the colors of a theme available to the control templates under the names of the style sheets.</summary>
     public static void Fill(ResourceDictionary resources, Theme theme)
     {
+        // Menus and tooltips are windows of their own and inherit nothing.
+        resources["UiFont"] = Fonts.Interface;
         foreach (string name in (string[])["editorBgColor", "editorColor", "editorColor04", "editorColor10", "editorColor30", "editorColor50", "editorColor60", "editorColor80", "themeColor", "themeColor20", "floatBgColor", "floatHoverColor",
             "floatBorderColor", "floatFontColor", "itemBgColor", "inputBgColor", "iconColor", "sideBarBgColor", "sideBarColor", "sideBarIconColor", "sideBarTitleColor", "sideBarTextColor", "sideBarItemHoverBgColor", "buttonBgColor",
             "buttonBgColorHover", "buttonFontColor", "deleteColor", "highlightThemeColor", "tableBorderColor", "maskColor"]) Set(name, theme[name]);
@@ -148,5 +150,5 @@ internal sealed class AppServices
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Windows.FirstOrDefault()?.Notify(this["sideBar.tree.sessionSaveFailed"], isError: true); }
     }
 
-    public static BitmapFrame AppIcon => field ??= BitmapFrame.Create(new Uri("pack://application:,,,/icon.ico"));
+    public static BitmapFrame AppIcon => field ??= BitmapFrame.Create(new Uri("pack://application:,,,/MarkTextRevive;component/icon.ico"));
 }

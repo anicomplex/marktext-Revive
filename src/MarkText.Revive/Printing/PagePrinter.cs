@@ -37,8 +37,7 @@ internal sealed partial class PagePrinter
         double Margin(double millimetres, double most) => Math.Clamp(millimetres * UnitsPerMillimetre, 0, most * 0.45);
         double left = Margin(settings.PageMarginLeft, _page.Width), top = Margin(settings.PageMarginTop, _page.Height);
         _area = new Rect(left, top, _page.Width - left - Margin(settings.PageMarginRight, _page.Width), _page.Height - top - Margin(settings.PageMarginBottom, _page.Height));
-        // The clean theme of the editor is what the pages of the original look like. Only fonts and lines differ.
-        _palette = new Palette(Theme.Get("light"), job.Preferences, 1, 4, StyleOf(settings));
+        _palette = new Palette(Theme.Get("light", ColorsOf(settings.Theme)), job.Preferences, 1, 4, StyleOf(settings));
         double cell = CellSize * 1.5;
         _top = settings.HeaderType != 0 ? cell + HeaderGap : 0;
         _bottom = settings.FooterType != 0 ? cell + HeaderGap : 0;
@@ -51,6 +50,14 @@ internal sealed partial class PagePrinter
     }
 
     private double CellSize => _job.Settings.HeaderFooterCustomize ? Math.Clamp(_job.Settings.HeaderFooterFontSize, 6, 40) : 12;
+
+    /// <summary>Colors of the export themes in the words of the editor themes.</summary>
+    private static string ColorsOf(string theme) => theme switch
+    {
+        "academic" => ":root{--editorColor:#212121;--linkColor:#212121;--listMarkerColor:#212121;--blockquoteBorderColor:transparent;--blockquoteTextColor:#282828;--tableBorderColor:#1a1a1a;--hrColor:#b0b0b0;--codeBlockBgColor:#f6f8fa;}",
+        "liber" => ":root{--editorColor:#212121;--linkColor:#0969da;--listMarkerColor:#212121;--blockquoteBorderColor:#d1d9e0;--blockquoteTextColor:#59636e;--tableBorderColor:#d1d9e0;--hrColor:#d7d8d9;--codeBlockBgColor:#f6f8fa;}",
+        _ => ":root{--editorColor:#1f2328;--linkColor:#0969da;--listMarkerColor:#1f2328;--blockquoteBorderColor:#d1d9e0;--blockquoteTextColor:#59636e;--tableBorderColor:#d1d9e0;--hrColor:#d1d9e0;--codeBlockBgColor:#f6f8fa;}",
+    };
 
     private static PageStyle StyleOf(ExportSettings settings)
     {

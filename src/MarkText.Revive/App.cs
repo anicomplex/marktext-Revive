@@ -108,6 +108,8 @@ public sealed partial class App : Application
         string name = "MarkTextRevive-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(folder.ToUpperInvariant())))[..16];
         using var mutex = new Mutex(true, @"Local\" + name, out bool isFirst);
         if (!isFirst && Hand(name, line)) return 0;
+        // The installer looks for this to know that files are in use.
+        using var running = new Mutex(false, @"Local\MarkTextRevive-Running");
         if (line.HasNoGpu) RenderOptions.ProcessRenderMode = RenderMode.SoftwareOnly;
         SetCurrentProcessExplicitAppUserModelID("MarkText.Revive");
         var app = new App(line);

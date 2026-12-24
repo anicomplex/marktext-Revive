@@ -37,9 +37,9 @@ public sealed class Projection
 {
     public const char ObjectCharacter = '\uFFFC';
 
-    private readonly List<(int Start, int End)> _tokens;
+    private readonly List<(int, int, bool)> _tokens;
 
-    private Projection(string source, string display, ProjectionRun[] runs, List<(int, int)> tokens, long revealed)
+    private Projection(string source, string display, ProjectionRun[] runs, List<(int, int, bool)> tokens, long revealed)
     {
         Source = source;
         Display = display;
@@ -58,12 +58,13 @@ public sealed class Projection
     public long RevealKey(int caretA, int caretB)
     {
         long key = 17;
-        foreach (var (start, end) in _tokens)
-            if (Touches(start, end, caretA, caretB)) key = key * 1_000_003 + start * 31L + end;
+        foreach (var (start, end, isObject) in _tokens)
+            if (Touches(start, end, caretA, caretB, isObject)) key = key * 1_000_003 + start * 31L + end;
         return key;
     }
 
-    private static bool Touches(int start, int end, int a, int b) => (a >= start && a <= end) || (b >= start && b <= end);
+    /// <summary>A picture stays a picture while it is selected. Only a caret next to it shows its source.</summary>
+    private static bool Touches(int start, int end, int a, int b, bool isObject) => (a >= start && a <= end || b >= start && b <= end) && !(isObject && a != b);
 
     /// <summary>Text shown exactly as written.</summary>
     public static Projection Plain(string text, InlineStyle style = InlineStyle.None) =>
@@ -151,17 +152,17 @@ public sealed class Projection
     {
         private readonly StringBuilder _display = new(text.Length);
         private readonly List<ProjectionRun> _runs = [];
-        private readonly List<(int, int)> _tokens = [];
+        private readonly List<(int, int, bool)> _tokens = [];
         private long _revealed = 17;
         private int _position;
         private bool _isAllDisplayMath;
 
         public readonly Projection Finish() => new(text, _display.ToString(), [.. _runs], _tokens, _revealed);
 
-        private bool Token(int start, int end)
+        private bool Token(int start, int end, bool isObject = false)
         {
-            _tokens.Add((start, end));
-            if (!Touches(start, end, caretA, caretB)) return options.ShowAllMarkers;
+            _tokens.Add((start, end, isObject));
+            if (!Touches(start, end, caretA, caretB, isObject)) return options.ShowAllMarkers;
             _revealed = _revealed * 1_000_003 + start * 31L + end;
             return true;
         }
@@ -383,7 +384,7 @@ public sealed class Projection
 
         private void Image(InlineNode node, InlineStyle style)
         {
-            if (Token(node.Start, node.End))
+            if (Token(node.Start, node.End, isObject: true))
             {
                 Identity(node.Start, node.End, InlineStyle.Marker, null, null);
                 Replaced(node.End, node.End, ObjectText, style, node, InlineObject.Image);
@@ -394,7 +395,7 @@ public sealed class Projection
         private void Html(InlineNode node, InlineStyle style)
         {
             var tag = options.RenderHtml ? HtmlTag.Parse(node.Literal) : null;
-            bool shown = Token(node.Start, node.End);
+            bool shown = Token(node.Start, node.End, tag is { Name: "img" });
             switch (tag)
             {
                 case { Name: "br" }:

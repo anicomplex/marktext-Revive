@@ -182,7 +182,7 @@ internal static class Program
             else failed++;
             Console.WriteLine($"{(error is null ? "ok  " : "FAIL")} {name} ({Environment.TickCount64 - start} ms)");
             if (error is CheckFailedException) Console.WriteLine("     " + error.Message);
-            else if (error is not null) Console.WriteLine(error);
+            else if (error is not null) Console.WriteLine(string.Join('\n', error.ToString().Split('\n').Where(static (line, i) => i == 0 || line.Contains(" in ", StringComparison.Ordinal) || line.Contains("--->", StringComparison.Ordinal)).Take(8)));
         }
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;

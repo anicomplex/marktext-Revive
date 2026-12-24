@@ -179,7 +179,7 @@ internal sealed partial class EditorView
         var text = reference.TextIn(Session.Text);
         var start = StartStateOf(state, unit, reference.Origin);
         var projection = state.Highlighter is null ? Projection.Plain(text.Text) : Highlight(state.Highlighter, text.Text, start);
-        double left = CodePadding + (Palette.LineNumbers ? LineNumberWidth - CodePadding / 2 : 0), top = unit.IsFirstOfLeaf && (!unit.Leaf.IsFenced || Palette.Page is not null) ? CodePadding : 0;
+        double left = CodePadding + (Palette.LineNumbers ? LineNumberWidth - CodePadding / 2 : 0), top = unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.Page is not null) ? CodePadding : 0;
         double inner = Math.Max(20, width - left - CodePadding);
         var flow = new TextFlow(Palette, projection, role, inner, new FlowOptions
         {
@@ -391,7 +391,7 @@ internal sealed partial class EditorView
         x = IndentOf(unit).Left;
         if (unit.Kind is UnitKind.Code or UnitKind.Fence)
         {
-            bool first = unit.Kind == UnitKind.Fence || unit.IsFirstOfLeaf && (!unit.Leaf.IsFenced || Palette.Page is not null), last = unit.Kind == UnitKind.Code && unit.IsLastOfLeaf;
+            bool first = unit.Kind == UnitKind.Fence || unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.Page is not null), last = unit.Kind == UnitKind.Code && unit.IsLastOfLeaf;
             var box = new Rect(x, 0, placed.Layout.Width, height);
             dc.PushClip(new RectangleGeometry(box));
             dc.DrawRoundedRectangle(Palette.Brush("codeBlockBgColor"), Palette.Pen("editorColor10", 1),

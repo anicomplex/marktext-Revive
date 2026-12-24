@@ -13,6 +13,9 @@ public sealed record HtmlRenderOptions
     /// <summary>GFM's tagfilter extension.</summary>
     public bool TagFilter { get; init; }
     public bool SoftBreakAsSpace { get; init; }
+
+    /// <summary>Writes line breaks in tight list items as elements, for pages where paragraphs show them by style.</summary>
+    public bool BreaksInItems { get; init; }
     public bool ShowFrontMatter { get; init; }
 
     /// <summary>Overrides for rich content. A null result falls back to the plain rendering.</summary>
@@ -36,6 +39,7 @@ public sealed class HtmlRenderer
     private readonly List<string> _footnotes = [];
     private readonly Dictionary<string, (int Start, Block Block)> _footnoteBlocks = [];
     private int _start;
+    private bool _breaksLines;
 
     private HtmlRenderer(Rope text, MarkdownOptions syntax, HtmlRenderOptions options, ILinkResolver links)
     {
@@ -129,7 +133,9 @@ public sealed class HtmlRenderer
                 string source = Compose(block).TrimEnd(' ', '\t');
                 if (tight)
                 {
+                    _breaksLines = _options.BreaksInItems;
                     RenderInlines(source);
+                    _breaksLines = false;
                     break;
                 }
                 NewLine();
@@ -304,7 +310,7 @@ public sealed class HtmlRenderer
             switch (node.Kind)
             {
                 case InlineKind.Text: AppendEscaped(source.AsSpan(node.Start, node.End - node.Start)); break;
-                case InlineKind.SoftBreak: _out.Append(_options.SoftBreakAsSpace ? ' ' : '\n'); break;
+                case InlineKind.SoftBreak: _out.Append(_options.SoftBreakAsSpace ? " " : _breaksLines ? "<br />\n" : "\n"); break;
                 case InlineKind.HardBreak: _out.Append("<br />\n"); break;
                 case InlineKind.Escape or InlineKind.Entity or InlineKind.Emoji: AppendEscaped(node.Literal); break;
                 case InlineKind.Code: _out.Append("<code>"); AppendEscaped(node.Literal); _out.Append("</code>"); break;

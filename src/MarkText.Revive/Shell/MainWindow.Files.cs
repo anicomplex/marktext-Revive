@@ -116,6 +116,7 @@ internal sealed partial class MainWindow
     /// <summary>Shows a file, in the tab that already has it if there is one.</summary>
     public async Task<DocumentTab?> OpenFileAsync(string path, bool isPreview = false, string? encoding = null)
     {
+        path = Path.GetFullPath(path);
         foreach (var window in Services.Windows)
             if (window.Tabs.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase)) is { } open)
             {

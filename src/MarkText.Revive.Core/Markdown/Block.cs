@@ -70,6 +70,9 @@ public sealed class Block(BlockKind kind, Block? parent, int start)
     public bool IsClosed { get; internal set; }
     public bool IsFenced => FenceLength > 0;
 
+    /// <summary>Whether the opening fence can carry a language, and so is a line of its own in the editor.</summary>
+    public bool HasFenceLine => Kind == BlockKind.CodeBlock && IsFenced;
+
     /// <summary>The last line is the empty one after the final terminator of the file: the caret can go there, but it is not content.</summary>
     public bool HasCaretLine { get; internal set; }
 

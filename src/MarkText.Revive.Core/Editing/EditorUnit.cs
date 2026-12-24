@@ -308,7 +308,7 @@ public static class UnitBuilder
             if (HasPreview(block, text, topStart))
                 units.Add(new EditorUnit(UnitKind.Preview, block, containers, block.Start, block.Start));
             var lines = block.Lines;
-            bool fence = block is { Kind: BlockKind.CodeBlock, IsFenced: true };
+            bool fence = block.HasFenceLine;
             if (fence) units.Add(new EditorUnit(UnitKind.Fence, block, containers, block.Marker.Start + block.FenceLength, block.Marker.End));
             if (lines.Count == 0)
             {
@@ -333,7 +333,7 @@ public static class UnitBuilder
                 (double top, double bottom) = unit.Leaf.Kind switch
                 {
                     BlockKind.Heading => (16, 16),
-                    BlockKind.CodeBlock or BlockKind.FrontMatter when unit.Kind == UnitKind.Code => (unit.Leaf.IsFenced ? 0 : 16, 8),
+                    BlockKind.CodeBlock or BlockKind.FrontMatter when unit.Kind == UnitKind.Code => (unit.Leaf.HasFenceLine ? 0 : 16, 8),
                     BlockKind.CodeBlock when unit.Kind == UnitKind.Fence => (8, 0),
                     BlockKind.MathBlock or BlockKind.HtmlBlock => (8, 8),
                     BlockKind.ThematicBreak => (8, 8),

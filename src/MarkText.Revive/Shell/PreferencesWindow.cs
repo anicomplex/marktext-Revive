@@ -36,7 +36,7 @@ internal sealed class PreferencesWindow : Window
         Ui.Prepare(this, _services);
         this.Style(BackgroundProperty, "editorBgColor");
         Content = new DockPanel().Add(new Border { BorderThickness = new Thickness(0, 0, 1, 0), Child = new DockPanel().Add(_search.Docked(Dock.Top), _categories) }.Style(Border.BorderBrushProperty, "line").Style(Border.BackgroundProperty, "sideBarBgColor").Docked(Dock.Left), _host);
-        _search.ToolTip = T("search.placeholder");
+        _search.Tag = T("search.placeholder");
         _search.TextChanged += (_, _) => Filter();
         _categories.SelectionChanged += (_, _) =>
         {

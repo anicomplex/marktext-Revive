@@ -56,7 +56,7 @@ internal sealed class SuggestionList : ContentControl
             var detail = Ui.Text(item.Detail, 11, "editorColor50").Docked(Dock.Right);
             detail.Margin = new Thickness(8, 0, 0, 0);
             content.Add(detail, Ui.Text(item.Text, 13, "floatFontColor"));
-            var row = new Border { Child = content, Height = 30, Padding = new Thickness(8, 0, 8, 0), CornerRadius = new CornerRadius(4), Background = Brushes.Transparent };
+            var row = new Border { Child = content, Height = 30, Padding = new Thickness(8, 0, 14, 0), CornerRadius = new CornerRadius(4), Background = Brushes.Transparent };
             int index = _rows.Count;
             row.MouseMove += (_, _) => Select(index);
             row.PreviewMouseLeftButtonDown += (_, e) =>

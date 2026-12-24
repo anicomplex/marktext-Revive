@@ -12,6 +12,7 @@
   </Style>
 
   <Style TargetType="ToolTip">
+    <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="Background" Value="{DynamicResource floatBgColor}" />
     <Setter Property="Foreground" Value="{DynamicResource floatFontColor}" />
     <Setter Property="BorderBrush" Value="{DynamicResource floatBorderColor}" />
@@ -261,6 +262,7 @@
     <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Separator"><Border Height="1" Margin="8,4" Background="{DynamicResource line}" /></ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="ContextMenu">
+    <Setter Property="FontFamily" Value="{DynamicResource UiFont}" />
     <Setter Property="OverridesDefaultStyle" Value="True" />
     <Setter Property="Foreground" Value="{DynamicResource floatFontColor}" />
     <Setter Property="FontSize" Value="13" />
@@ -291,7 +293,7 @@
               <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}" Margin="32,0,0,0" VerticalAlignment="Center" Opacity="0.55" FontSize="12" />
               <Path x:Name="Arrow" Grid.Column="3" Data="M0,0 L4,4 L0,8" Stroke="{DynamicResource floatFontColor}" StrokeThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed" />
               <Popup x:Name="PART_Popup" Placement="Right" HorizontalOffset="2" VerticalOffset="-5" AllowsTransparency="True" Focusable="False" IsOpen="{Binding IsSubmenuOpen, RelativeSource={RelativeSource TemplatedParent}}" PopupAnimation="None">
-                <Border Margin="0,0,8,8" Background="{DynamicResource floatBgColor}" BorderBrush="{DynamicResource floatBorderColor}" BorderThickness="1" CornerRadius="8" Padding="4" MaxHeight="640">
+                <Border Margin="0,0,8,8" Background="{DynamicResource floatBgColor}" BorderBrush="{DynamicResource floatBorderColor}" BorderThickness="1" CornerRadius="8" Padding="4" MaxHeight="{DynamicResource {x:Static SystemParameters.MaximizedPrimaryScreenHeightKey}}">
                   <Border.Effect><DropShadowEffect BlurRadius="10" ShadowDepth="2" Direction="270" Opacity="0.22" /></Border.Effect>
                   <ScrollViewer VerticalScrollBarVisibility="Auto" CanContentScroll="False"><StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" /></ScrollViewer>
                 </Border>

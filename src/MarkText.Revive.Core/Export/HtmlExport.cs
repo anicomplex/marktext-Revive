@@ -44,7 +44,7 @@ public static partial class HtmlExport
         var settings = options.Settings;
         string body = HtmlRenderer.Render(text, blocks, options.Syntax, new HtmlRenderOptions
         {
-            HeadingIds = true, Sanitize = true, ShowFrontMatter = settings.ShowFrontMatter, SoftBreakAsSpace = options.SoftBreakAsSpace,
+            HeadingIds = true, Sanitize = true, ShowFrontMatter = settings.ShowFrontMatter, SoftBreakAsSpace = options.SoftBreakAsSpace, BreaksInItems = true,
             Math = ToMathML, CodeBlock = (language, code) => Code(language, code, options.Diagram),
             ImageSource = url => Resolve(url, options), LinkTarget = url => Resolve(url, options),
         });
@@ -54,7 +54,7 @@ public static partial class HtmlExport
         var css = new StringBuilder();
         css.Append(Css("export-github.css")).Append(Css("export.prism.css")).Append(Css("export.base.css"));
         if (options.Syntax.GitHubAlerts) css.Append(Css("export.alerts.css"));
-        css.Append("html{background:#fff}.markdown-body math[display=block]{margin:16px 0}.markdown-body svg{max-width:100%;height:auto}\n");
+        css.Append("html{background:#fff}.markdown-body math[display=block]{margin:16px 0}.markdown-body svg{max-width:100%;height:auto}.markdown-body li:not(:has(> p)){white-space:normal}\n");
         if (options.CodeFont.Length > 0) css.Append(CultureInfo.InvariantCulture, $".markdown-body{{--mu-code-font-family:{CssString(options.CodeFont)};}}\n");
         if (settings.AutoNumberingHeadings) css.Append(Numbering);
         css.Append(options.ThemeCss ?? (settings.Theme is "academic" or "liber" ? Css($"export.{settings.Theme}.theme.css") : ""));

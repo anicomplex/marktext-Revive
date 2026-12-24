@@ -47,6 +47,16 @@ internal static class Exporting
     public static async void Html(MainWindow window, DocumentTab tab, ExportSettings settings, string? themeCss)
     {
         if (AskPath(window, tab, "HTML", ".html") is not { } path) return;
+        try
+        {
+            await WriteHtmlAsync(window, tab, settings, themeCss, path);
+            Report(window, path);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail(window, "HTML", e); }
+    }
+
+    public static Task WriteHtmlAsync(MainWindow window, DocumentTab tab, ExportSettings settings, string? themeCss, string path)
+    {
         var services = window.Services;
         var session = tab.Session!;
         var (text, syntax, diagrams) = (session.Text, session.Markdown.Options, services.Editor.Diagrams);
@@ -64,12 +74,7 @@ internal static class Exporting
                 catch (Exception) { return null; }
             },
         };
-        try
-        {
-            await Task.Run(() => TextFile.WriteAtomic(path, Encoding.UTF8.GetBytes(HtmlExport.Build(text, BlockParser.ParseAll(text, syntax), options))));
-            Report(window, path);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail(window, "HTML", e); }
+        return Task.Run(() => TextFile.WriteAtomic(path, Encoding.UTF8.GetBytes(HtmlExport.Build(text, BlockParser.ParseAll(text, syntax), options))));
     }
 
     private static Dictionary<string, string> CollectAnswers(EditorSession session, DiagramStore diagrams)
@@ -91,7 +96,7 @@ internal static class Exporting
 
     // ---- Pages -------------------------------------------------------------------------------------------------
 
-    private static PrintJob JobOf(MainWindow window, DocumentTab tab, ExportSettings settings)
+    public static PrintJob JobOf(MainWindow window, DocumentTab tab, ExportSettings settings)
     {
         var services = window.Services;
         var session = tab.Session!;
