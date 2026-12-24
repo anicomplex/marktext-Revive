@@ -26,6 +26,7 @@ internal static class Program
 
     private static readonly List<Result> s_results = [];
     private static bool s_quick;
+    private static readonly DateTime s_started = DateTime.Now;
     private static HashSet<string>? s_kinds;
     private static MainWindow s_window = null!;
     private static AppServices s_services = null!;
@@ -70,13 +71,16 @@ internal static class Program
             Idle();
             // The first of everything compiles code and loads fonts. That belongs to the start, which is measured on its own.
             foreach (string kind in Corpus.Kinds) Close(Paste(kind, Corpus.Create(kind, 20_000), isRecorded: false));
-            if (Wants("paste")) Pasting();
-            if (Wants("open")) Opening(data);
-            if (Wants("typing")) Typing();
-            if (Wants("scroll")) Scrolling();
-            if (Wants("search")) Searching();
-            if (Wants("tabs")) Tabs();
-            if (Wants("session")) LongSession();
+            // The results are written after every area, so that a run that has to be stopped is not lost.
+            foreach (var (area, run) in new (string, Action)[]
+            {
+                ("paste", Pasting), ("open", () => Opening(data)), ("typing", Typing), ("scroll", Scrolling), ("search", Searching), ("tabs", Tabs), ("session", LongSession)
+            })
+            {
+                if (!Wants(area)) continue;
+                run();
+                Write(output, machine);
+            }
             Write(output, machine);
             return 0;
         }
@@ -413,7 +417,7 @@ internal static class Program
     private static void Write(string folder, Machine machine)
     {
         Directory.CreateDirectory(folder);
-        string name = $"{DateTime.Now:yyyy-MM-dd-HHmm}-{(machine.IsWindows ? "windows" : "wine")}{(s_quick ? "-quick" : "")}";
+        string name = $"{s_started:yyyy-MM-dd-HHmm}-{(machine.IsWindows ? "windows" : "wine")}{(s_quick ? "-quick" : "")}";
         File.WriteAllText(Path.Combine(folder, name + ".json"), JsonSerializer.Serialize(new { Version = AboutDialog.Version, Date = DateTime.UtcNow, Machine = machine, IsQuick = s_quick, Results = s_results }, new JsonSerializerOptions { WriteIndented = true }));
         var text = new StringBuilder($"# MarkText Revive {AboutDialog.Version}, {DateTime.Now:yyyy-MM-dd HH:mm}\n\n");
         text.Append($"- System: {machine.System}\n- Processor: {machine.Processor}, {machine.Cores} threads\n- Memory: {machine.MemoryGb} GB\n- Graphics: {machine.Graphics}\n- Runtime: {machine.Runtime}\n");

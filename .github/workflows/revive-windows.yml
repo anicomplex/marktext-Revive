@@ -81,10 +81,14 @@ jobs:
           if-no-files-found: error
 
   benchmark:
-    name: Performance
+    name: Performance (${{ matrix.areas }})
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     needs: test
+    strategy:
+      fail-fast: false
+      matrix:
+        areas: ['startup,paste', 'open,typing', 'scroll,search,tabs', 'session']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v5
@@ -96,11 +100,57 @@ jobs:
           dotnet publish src/MarkText.Revive/MarkText.Revive.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -o out/app
           dotnet publish benchmarks/MarkText.Revive.Benchmarks/MarkText.Revive.Benchmarks.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out/benchmarks
       - name: Measure
+        timeout-minutes: 15
         run: |
-          out/benchmarks/MarkTextReviveBenchmarks.exe --app out/app/MarkTextRevive.exe --output benchmark-results
+          out/benchmarks/MarkTextReviveBenchmarks.exe --only ${{ matrix.areas }} --app out/app/MarkTextRevive.exe --output benchmark-results
           if ($LASTEXITCODE -ne 0) { throw 'The benchmarks failed' }
-          Get-Content benchmark-results/*.md | Add-Content $env:GITHUB_STEP_SUMMARY
+      - name: Summary
+        if: always()
+        run: Get-Content benchmark-results/*.md | Add-Content $env:GITHUB_STEP_SUMMARY
       - uses: actions/upload-artifact@v7
+        if: always()
         with:
-          name: benchmark-results
+          name: benchmark-results-${{ strategy.job-index }}
           path: benchmark-results
+
+  # The same texts in the Electron version of this repository, on the same kind of machine.
+  benchmark-original:
+    name: Performance (Electron version)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    needs: test
+    steps:
+      - run: git config --global core.longpaths true
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Write the texts
+        run: |
+          dotnet build benchmarks/MarkText.Revive.Benchmarks/MarkText.Revive.Benchmarks.csproj -c Release -o out/benchmarks
+          out/benchmarks/MarkTextReviveBenchmarks.exe --corpus corpus | Out-Host
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: ./.github/actions/setup
+        with:
+          node-version: '24.14.1'
+      # As in release.yml: the postinstall script fetches Electron and builds the native modules.
+      - name: Build the Electron version
+        run: |
+          pnpm tsx scripts/postinstall.ts
+          pnpm run build
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          npm_config_user_agent: pnpm
+      - name: Measure
+        timeout-minutes: 20
+        run: node benchmarks/Original/measure.mjs --corpus corpus --timeout 60 --output original.json | Tee-Object original.md
+      - name: Summary
+        if: always()
+        run: Get-Content original.md | Add-Content $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: benchmark-results-original
+          path: original.*

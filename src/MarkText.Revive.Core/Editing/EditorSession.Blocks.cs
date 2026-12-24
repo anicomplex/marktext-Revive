@@ -730,7 +730,7 @@ public sealed partial class EditorSession
             if (at < start)
             {
                 Document.Insert(at, moved);
-                RemoveWithSeparator(start + moved.Length, end + moved.Length);
+                RemoveWithSeparator(start + moved.Length, end + moved.Length, keepsEnd: true);
             }
             else
             {
@@ -744,10 +744,17 @@ public sealed partial class EditorSession
     }
 
     /// <summary>Deletes a block and the blank line behind it. Returns where it was.</summary>
-    private int RemoveWithSeparator(int start, int end)
+    /// <param name="keepsEnd">Of the last block, the line break at the end of the file stays and the blank line above goes.</param>
+    private int RemoveWithSeparator(int start, int end, bool keepsEnd = false)
     {
         int line = Text.LineOf(end);
-        if (line + 1 < Text.LineCount)
+        if (keepsEnd && start > 0 && string.IsNullOrWhiteSpace(Text.ToString(end, Text.Length - end)))
+        {
+            int above = Text.LineOf(start);
+            while (above > 0 && IsPlainBlank(above - 1)) above--;
+            start = above > 0 ? Text.LineEnd(above - 1) : 0;
+        }
+        else if (line + 1 < Text.LineCount)
         {
             // The separator goes too, but a paragraph above keeps its distance to what follows.
             int next = line + 1;

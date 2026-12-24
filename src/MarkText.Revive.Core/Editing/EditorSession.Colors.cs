@@ -64,6 +64,12 @@ public sealed partial class EditorSession
     {
         foreach (var range in formats)
         {
+            if (range.Format is InlineFormat.Code or InlineFormat.Math or InlineFormat.Image && range.Start < to && range.End > from)
+            {
+                // Markers inside of these would be a part of what they show.
+                (from, to) = (Math.Min(from, range.Start), Math.Max(to, range.End));
+                continue;
+            }
             if (from > range.Start && from < range.ContentStart) from = range.Start;
             if (from > range.ContentEnd && from < range.End) from = range.ContentEnd;
             if (to > range.Start && to < range.ContentStart) to = range.ContentStart;

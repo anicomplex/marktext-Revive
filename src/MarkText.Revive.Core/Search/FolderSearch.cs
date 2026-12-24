@@ -157,7 +157,10 @@ public sealed class GlobPattern
         pattern = pattern.TrimEnd('/');
         bool anchored = pattern.Contains('/');
         string body = Regex.Escape(pattern.TrimStart('/')).Replace(@"\*\*/", "(?:.*/)?").Replace(@"\*\*", ".*").Replace(@"\*", "[^/]*").Replace(@"\?", "[^/]").Replace(@"\[", "[").Replace(@"\]", "]");
-        _regex = new Regex((anchored ? "^" : "(?:^|/)") + body + "$", OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None);
+        var flags = OperatingSystem.IsWindows() ? RegexOptions.IgnoreCase : RegexOptions.None;
+        try { _regex = new Regex((anchored ? "^" : "(?:^|/)") + body.Replace("[!", "[^") + "$", flags); }
+        // A bracket that is never closed stands for itself.
+        catch (ArgumentException) { _regex = new Regex((anchored ? "^" : "(?:^|/)") + Regex.Escape(pattern) + "$", flags); }
     }
 
     public bool IsNegated { get; }

@@ -19,7 +19,7 @@ internal sealed partial class EditorView
         for (int i = unit.Containers.Length - 1; i >= 0; i--)
         {
             var container = unit.Containers[i];
-            if (container is { Kind: BlockKind.ListItem, Task: TaskState.Checked }) return new TextRole(TextRoleKind.Done);
+            if (container is { Kind: BlockKind.ListItem, Task: TaskState.Checked } && Palette.Page is null) return new TextRole(TextRoleKind.Done);
             if (container.Kind == BlockKind.BlockQuote) return new TextRole(TextRoleKind.Quote);
         }
         return new TextRole(TextRoleKind.Body);
