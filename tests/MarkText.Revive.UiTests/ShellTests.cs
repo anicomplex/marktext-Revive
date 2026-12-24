@@ -87,6 +87,22 @@ internal static class ShellTests
     }
 
     [UiTest]
+    private static void EveryCommandWithAShortcutExists()
+    {
+        using var desk = new Desk();
+        // The developer tools of a browser have nothing to show here, and the rest are commands for macOS only.
+        string[] none = ["mt.hide", "mt.hide-others", "edit.screenshot", "view.toggle-dev-tools", "view.dev-reload"];
+        var missing = Keybindings.Commands.Where(id => !desk.Window.Commands.ContainsKey(id)).Except(none).ToList();
+        Check.Equal("", string.Join(" ", missing), "commands that do nothing");
+        foreach (var command in desk.Window.Commands.Values)
+        {
+            Check.That(desk.Services[command.TextKey].Length > 0, command.Id + " has no text");
+            // Fails for a name without a drawing.
+            if (command.Icon is not null) new Icon(command.Icon, 16).Arrange(new Rect(0, 0, 20, 20));
+        }
+    }
+
+    [UiTest]
     private static void TabsOpenSwitchAndClose()
     {
         using var desk = new Desk();

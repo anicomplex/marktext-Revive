@@ -15,6 +15,8 @@
 
 <br>
 
+> **MarkText Revive** is a native rewrite of MarkText for Windows 11 in C# and WPF, without Electron or a browser engine. It is developed on the branch `feature/windows-native-rewrite` next to the Electron version, which is unchanged. See the user guide ([English](docs/README.md), [简体中文](docs/README.zh-CN.md)), the [roadmap](ROADMAP.md), the [feature parity table](FEATURE_PARITY.md) and the [measurements](PERFORMANCE.md).
+
 <div align="center">
   <!-- License -->
   <a href="LICENSE">

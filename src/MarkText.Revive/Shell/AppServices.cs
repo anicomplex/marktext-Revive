@@ -58,6 +58,7 @@ internal sealed class AppServices
         string original = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "marktext");
         if (string.Equals(original, DataFolder, StringComparison.OrdinalIgnoreCase)) return;
         bool isKnown = Preferences.ImportFrom(Path.Combine(original, "preferences.json"));
+        Preferences.ImportFrom(Path.Combine(original, "dataCenter.json"), "imageFolderPath", "currentUploader");
         Keybindings.ImportFrom(Path.Combine(original, "keybindings.json"));
         if (!isKnown) Preferences.Set("language", Localization.SystemLanguage());
         Preferences.Save();

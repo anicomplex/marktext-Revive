@@ -119,7 +119,12 @@ public sealed class FilesAndSettingsTests : IDisposable
         Assert.Equal("dracula", preferences.String("theme"));
         Assert.Equal(4, preferences.Int("tabSize"));
         Assert.True(preferences.Markdown.Footnotes);
+        string images = File_("dataCenter.json", s_utf8.GetBytes("""{ "imageFolderPath": "D:\\Pictures", "currentUploader": "cliScript", "webImages": [{ "url": "x" }] }"""));
+        Assert.True(preferences.ImportFrom(images, "imageFolderPath", "currentUploader"));
         var reopened = new Preferences(path);
+        Assert.Equal(@"D:\Pictures", reopened.String("imageFolderPath"));
+        Assert.Equal("cliScript", reopened.String("currentUploader"));
+        Assert.DoesNotContain("webImages", File.ReadAllText(path));
         Assert.Equal(20, reopened.Int("fontSize"));
         Assert.Contains("somethingElse", File.ReadAllText(path));
         string? changed = null;

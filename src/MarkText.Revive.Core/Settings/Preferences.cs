@@ -115,10 +115,13 @@ public sealed class Preferences
     }
 
     /// <summary>Takes over the preferences of the original application the first time this one starts.</summary>
-    public bool ImportFrom(string originalPath)
+    /// <param name="only">Takes nothing but these, when there are any.</param>
+    public bool ImportFrom(string originalPath, params string[] only)
     {
         if (!File.Exists(originalPath)) return false;
-        Merge(Read(originalPath));
+        var values = Read(originalPath);
+        if (only.Length > 0) foreach (string key in values.Select(static p => p.Key).Except(only).ToArray()) values.Remove(key);
+        Merge(values);
         foreach (string key in _values.Select(static p => p.Key).ToArray())
             if (s_defaults.TryGetPropertyValue(key, out var fallback) && JsonNode.DeepEquals(fallback, _values[key])) _values.Remove(key);
         Save();

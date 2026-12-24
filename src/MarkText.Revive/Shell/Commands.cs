@@ -149,6 +149,9 @@ internal sealed partial class MainWindow
             Add("tabs.switchTo" + ordinals[i], "commands.tabs.switchTo" + ordinals[i], () => Activate(Tabs[n]), () => n < Tabs.Count);
         }
 
+        Add("spellchecker.switch-language", "commands.spellchecker.switchLanguage", () => _palette.Choose(
+            [.. Services.Spelling.Languages().Select(static l => (SpellChecker.NameOf(l), l))], preferences.String("spellcheckerLanguage"), v => preferences.Set("spellcheckerLanguage", v)), () => preferences.Is("spellcheckerEnabled"));
+
         const string Home = "https://github.com/anicomplex/marktext-Revive";
         Add("docs.user-guide", "commands.docs.userGuide", () => Start(Home + "/blob/develop/docs/README.md"));
         Add("docs.markdown-syntax", "menu.help.markdownReference", () => Start("https://github.com/marktext/marktext/blob/develop/docs/MARKDOWN_SYNTAX.md"));
