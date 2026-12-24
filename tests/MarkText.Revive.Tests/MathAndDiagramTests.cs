@@ -134,6 +134,51 @@ public class MathAndDiagramTests
         Assert.Equal(hasPaper, svg.Contains("background:" + paper, StringComparison.OrdinalIgnoreCase));
     }
 
+    [Theory]
+    [InlineData("mermaid", "sequenceDiagram\n  title: 标题: x\n  A->>B: hi", "标题: x")]
+    [InlineData("mermaid", "sequenceDiagram\n  title A title\n  A->>B: hi", "A title")]
+    [InlineData("mermaid", "---\ntitle: In front\n---\ngraph TD\n  A-->B", "In front")]
+    [InlineData("mermaid", "---\ntitle: In front\n---\nclassDiagram\n  class A", "In front")]
+    [InlineData("mermaid", "---\ntitle: In front\n---\nstateDiagram-v2\n  [*] --> A", "In front")]
+    [InlineData("mermaid", "---\ntitle: In front\n---\nerDiagram\n  A ||--o{ B : has", "In front")]
+    [InlineData("mermaid", "---\ntitle: In front\n---\ngitGraph\n  commit", "In front")]
+    [InlineData("mermaid", "pie title Shares\n  \"a\" : 3", "Shares")]
+    [InlineData("mermaid", "gantt\n  title Plan\n  dateFormat YYYY-MM-DD\n  section S\n  T :a, 2024-01-01, 3d", "Plan")]
+    [InlineData("mermaid", "journey\n  title My day\n  section S\n    T: 5: Me", "My day")]
+    [InlineData("mermaid", "timeline\n  title History\n  2002 : LinkedIn", "History")]
+    [InlineData("mermaid", "quadrantChart\n  title Reach\n  x-axis a --> b\n  y-axis c --> d\n  P: [0.3, 0.6]", "Reach")]
+    [InlineData("mermaid", "xychart-beta\n  title \"Sales\"\n  x-axis [a, b]\n  bar [1, 2]", "Sales")]
+    [InlineData("sequence", "Title: 标题 T\nA->B: hi", "标题 T")]
+    [InlineData("sequence", "Participant Long name as L\nL->B: hi", "Long name")]
+    [InlineData("flowchart", "st=>start\ne=>end\nst->e", "End")]
+    public void TitlesAndNamesAreShown(string language, string source, string text)
+    {
+        var svg = XDocument.Parse(Diagram.ToSvg(language, source, s_colors)).Root!;
+        // Once, or above and below for the name of an actor.
+        Assert.InRange(svg.Descendants().Count(e => e.Name.LocalName == "text" && e.Value.Trim() == text), 1, language == "sequence" ? 2 : 1);
+    }
+
+    [Fact]
+    public void SequencesKeepTheirPartsApart()
+    {
+        const string Source = "Alice->Bob: Hello Bob, how are you?\nNote right of Bob: Bob thinks\nBob-->Alice: I am good\\nthanks!\nAlice->>Alice: self\nNote over Alice,Bob: both\nNote left of Alice: a note to the left";
+        string svg = Diagram.ToSvg("sequence", Source, s_colors);
+        Assert.Equal(svg, Diagram.ToSvg("sequence", Source, s_colors));
+        var root = XDocument.Parse(svg).Root!;
+        double width = (double)root.Attribute("width")!, height = (double)root.Attribute("height")!;
+        var texts = root.Descendants().Where(static e => e.Name.LocalName == "text").ToList();
+        Assert.Equal(2, texts.Count(static t => t.Value == "Alice"));
+        Assert.Contains(texts, static t => t.Value == "thanks!");
+        foreach (var text in texts)
+        {
+            double x = (double)text.Attribute("x")!, half = text.Value.Length * 0.58 * 16 / 2;
+            bool isCentered = (string?)text.Attribute("text-anchor") == "middle";
+            Assert.InRange(x - (isCentered ? half : 0), 0, width);
+            Assert.InRange(x + (isCentered ? half : 2 * half), 0, width);
+            Assert.InRange((double)text.Attribute("y")!, 0, height);
+        }
+    }
+
     [Fact]
     public void FlowchartsLookLikeThoseOfMermaid()
     {
@@ -145,5 +190,8 @@ public class MathAndDiagramTests
         var label = svg.Descendants().Single(static e => (string?)e.Attribute("class") == "edge-label").Elements().First();
         Assert.Equal("#e8e8e8", (string?)label.Attribute("fill"));
         Assert.InRange((double)label.Attribute("width")!, 70, 120);
+        svg = XDocument.Parse(Diagram.ToSvg("mermaid", "graph LR\n  subgraph one [A group]\n  A --> B\n  end\n  B --> C", new DiagramColors("#ffffff", "#808080", "Open Sans", "default"))).Root!;
+        Assert.Equal("#ffffde", (string?)svg.Descendants().Single(static e => (string?)e.Attribute("class") == "subgraph").Elements().Single().Attribute("fill"));
+        Assert.Equal("middle", (string?)svg.Descendants().Single(static e => e.Name.LocalName == "text" && e.Value.Trim() == "A group").Attribute("text-anchor"));
     }
 }

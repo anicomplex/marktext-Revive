@@ -37,6 +37,11 @@ internal sealed partial class Svg
         return head.TrimStart('\uFEFF', ' ', '\r', '\n', '\t').StartsWith('<') && head.Contains("<svg", StringComparison.OrdinalIgnoreCase);
     }
 
+    private static readonly Typeface s_hand = new(Fonts.Family(Core.Diagrams.DiagramColors.HandFonts, "Open Sans", false), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
+
+    /// <summary>Width of a line in the font for hand-drawn diagrams, in units of the font size.</summary>
+    public static double MeasureHand(string line) => new FormattedText(line, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, s_hand, 100, Brushes.Black, 1).Width / 100;
+
     /// <summary>Draws a file. The result is frozen, so this may run on any thread.</summary>
     public static (Drawing Drawing, Size Size) Render(string svg, SvgOptions? options = null)
     {

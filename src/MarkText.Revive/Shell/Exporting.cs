@@ -71,7 +71,7 @@ internal static class Exporting
             {
                 if (!UnitBuilder.IsDiagram(language)) return null;
                 if (Diagram.NeedsServer(language)) return answers.GetValueOrDefault(code);
-                try { return Diagram.ToSvg(language, code, new DiagramColors("#ffffff", "#1f2328", "Open Sans", mermaidTheme)); }
+                try { return Diagram.ToSvg(language, code, new DiagramColors("#ffffff", "#1f2328", "Open Sans", mermaidTheme, Svg.MeasureHand)); }
                 catch (Exception) { return null; }
             },
         };

@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Globalization;
 using System.IO.Compression;
 using System.Text;
@@ -9,7 +10,12 @@ using Mermaider.Models;
 namespace MarkText.Revive.Core.Diagrams;
 
 /// <param name="Theme">Name of a Mermaid theme. The other languages always take the colors of the page.</param>
-public sealed record DiagramColors(string Background, string Foreground, string Font, string Theme = "");
+/// <param name="MeasureHand">Width of a line in the font for hand-drawn diagrams, in units of the font size. Without it the width is an estimate.</param>
+public sealed record DiagramColors(string Background, string Foreground, string Font, string Theme = "", Func<string, double>? MeasureHand = null)
+{
+    /// <summary>Handwriting that comes with Windows.</summary>
+    public const string HandFonts = "Segoe Print, Ink Free, Comic Sans MS";
+}
 
 /// <summary>Renders the diagram languages of the original to SVG, all on this computer except for PlantUML.</summary>
 public static partial class Diagram
@@ -19,29 +25,72 @@ public static partial class Diagram
     /// <summary>Throws with a message for the reader if the source is not valid.</summary>
     public static string ToSvg(string language, string source, DiagramColors colors)
     {
+        source = source.Replace("\r", "", StringComparison.Ordinal);
+        bool isFlowchart = language.Equals("flowchart", StringComparison.OrdinalIgnoreCase);
         string mermaid = language.ToLowerInvariant() switch
         {
-            "mermaid" => FlowchartSource.Normalize(source),
+            "mermaid" => WithTitle(FlowchartSource.Normalize(source)),
             "flowchart" => FromFlowchart(source),
-            "sequence" => FromSequence(source),
+            "sequence" => "",
             _ => throw new NotSupportedException($"“{language}” diagrams are not supported."),
         };
+        if (mermaid.Length == 0) return SequenceSketch.ToSvg(source, colors);
         var options = new RenderOptions { Bg = colors.Background, Fg = colors.Foreground, Font = colors.Font, ResolveColors = true };
-        bool isThemed = language.Equals("mermaid", StringComparison.OrdinalIgnoreCase) && ThemeOf(colors) is not null;
+        bool isThemed = !isFlowchart && ThemeOf(colors) is not null;
         if (isThemed) options = Themed(options, colors);
         bool isGraph = isThemed && Graph().IsMatch(mermaid);
-        string svg = MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), options);
-        return isGraph ? LikeMermaid(svg, options, ThemeOf(colors)!.Value.Label) : svg;
+        // Black on white and without decoration, as flowchart.js draws.
+        if (isFlowchart) options = options with { Accent = colors.Foreground, Surface = colors.Background, Border = colors.Foreground, Line = colors.Foreground, Gradient = false, Elevation = 0 };
+        string svg = MermaidRenderer.RenderSvg(mermaid, options);
+        if (isGraph || isFlowchart) svg = LikeMermaid(svg, options, isFlowchart ? null : ThemeOf(colors));
+        return isFlowchart ? svg : ShowTitle(svg, options);
     }
 
-    [GeneratedRegex(@"^\s*(?:%%[^\n]*\n\s*)*(?:graph|flowchart|stateDiagram)\b")]
+    [GeneratedRegex(@"\A\s*(?:---\n[\s\S]*?\n---\s*)?(?:%%[^\n]*\n\s*)*(?:graph|flowchart|stateDiagram|sequenceDiagram)\b")]
     private static partial Regex Graph();
 
-    /// <summary>Square boxes, plain letters of 16 px and labels on a grey ground instead of the smaller pills of the library.</summary>
-    private static string LikeMermaid(string svg, RenderOptions options, string label)
+    [GeneratedRegex(@"\A\s*sequenceDiagram\b[\s\S]*?^([ \t]*title(?::|[ \t])[ \t]*(.+)$)", RegexOptions.Multiline)]
+    private static partial Regex SequenceTitle();
+
+    /// <summary>The library knows the title of a sequence diagram only from the lines in front of it.</summary>
+    private static string WithTitle(string source) =>
+        SequenceTitle().Match(source) is { Success: true } match
+            ? $"---\ntitle: {match.Groups[2].Value.Trim()}\n---\n{source.Remove(match.Groups[1].Index, match.Groups[1].Length)}"
+            : source;
+
+    /// <summary>Several kinds of diagrams name their title only for screen readers. It is drawn above them, as Mermaid does.</summary>
+    private static string ShowTitle(string svg, RenderOptions options)
     {
-        // The library gives decisions a color of their own. One that differs from it comes from the source and stays.
-        var decision = Regex.Match(MermaidRenderer.RenderSvg("graph TD\n  a{a}", options), "<polygon[^>]* fill=\"([^\"]+)\"");
+        if (!svg.Contains("<title>", StringComparison.Ordinal)) return svg;
+        var root = XElement.Parse(svg, LoadOptions.PreserveWhitespace);
+        var space = root.Name.Namespace;
+        string title = root.Element(space + "title")?.Value.Trim() ?? "";
+        if (title.Length == 0 || root.Descendants(space + "text").Any(t => string.Concat(t.Value.Where(char.IsLetterOrDigit)).Contains(string.Concat(title.Where(char.IsLetterOrDigit)), StringComparison.Ordinal))) return svg;
+        double[] box = [.. ((string?)root.Attribute("viewBox") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static n => double.TryParse(n, CultureInfo.InvariantCulture, out double value) ? value : 0)];
+        if (box.Length != 4 || box[2] <= 0) return svg;
+        const double Height = 36;
+        double width = Math.Max(box[2], title.Sum(static c => c >= 0x2E80 ? 18 : 10.5) + 16), left = box[0] - (width - box[2]) / 2;
+        root.Add(new XElement(space + "text", new XAttribute("x", box[0] + box[2] / 2), new XAttribute("y", box[1] - 10), new XAttribute("text-anchor", "middle"), new XAttribute("font-size", "18px"), new XAttribute("fill", options.Fg), title));
+        root.SetAttributeValue("viewBox", string.Create(CultureInfo.InvariantCulture, $"{left} {box[1] - Height} {width} {box[3] + Height}"));
+        root.SetAttributeValue("width", width);
+        root.SetAttributeValue("height", box[3] + Height);
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
+
+    private static readonly ConcurrentDictionary<(string, string?, string?), HashSet<string>> s_ownColors = [];
+
+    /// <summary>The colors that the library gives to shapes on its own. Every other one comes from the source.</summary>
+    private static HashSet<string> OwnColors(RenderOptions options) => s_ownColors.GetOrAdd((options.Bg, options.Surface, options.Border), _ =>
+    {
+        const string Shapes = "graph TD\n  a{a}\n  b[(b)]\n  c([c])\n  d((d))\n  e[[e]]\n  f{{f}}\n  g[/g/]\n  h>h]\n  i(((i)))\n  j(j)\n  k[k]";
+        var nodes = XElement.Parse(MermaidRenderer.RenderSvg(Shapes, options)).Descendants().Where(static e => (string?)e.Attribute("class") == "node");
+        return nodes.Descendants().Where(static e => e.Name.LocalName != "text").Attributes().Where(static a => a.Name.LocalName is "fill" or "stroke" && a.Value != "none").Select(static a => a.Value).ToHashSet(StringComparer.OrdinalIgnoreCase);
+    });
+
+    /// <summary>Square boxes, plain letters of 16 px and labels on a grey ground instead of the smaller pills of the library.</summary>
+    private static string LikeMermaid(string svg, RenderOptions options, MermaidTheme? theme)
+    {
+        var own = OwnColors(options);
         var root = XElement.Parse(svg, LoadOptions.PreserveWhitespace);
         foreach (string side in (string[])["width", "height"])
             if (double.TryParse((string?)root.Attribute(side), CultureInfo.InvariantCulture, out double size)) root.SetAttributeValue(side, size * 16 / 14);
@@ -54,28 +103,66 @@ public static partial class Diagram
                     box.SetAttributeValue("rx", null);
                     box.SetAttributeValue("ry", null);
                     box.SetAttributeValue("stroke", null);
-                    box.SetAttributeValue("fill", label);
+                    box.SetAttributeValue("fill", theme?.Label ?? options.Bg);
                     if (!double.TryParse((string?)box.Attribute("width"), CultureInfo.InvariantCulture, out double width) || !double.TryParse((string?)box.Attribute("x"), CultureInfo.InvariantCulture, out double x)) continue;
                     // The letters grow from 12 to 14 units, and the pill has room for its round ends.
-                    double text = Math.Max(0, width - 18) * 14 / 12 + 6;
+                    double text = Math.Max(0, width - 18) * 14 / 12 + 12;
                     box.SetAttributeValue("x", x + (width - text) / 2);
                     box.SetAttributeValue("width", text);
                 }
+            else if (kind == "message")
+            {
+                // The words stand above the line, and nothing around them.
+                foreach (var box in group.Elements().Where(static e => e.Name.LocalName == "rect").ToList()) box.Remove();
+            }
+            else if (kind.StartsWith("actor", StringComparison.Ordinal))
+            {
+                foreach (var box in group.Elements().Where(static e => e.Name.LocalName == "rect"))
+                {
+                    box.SetAttributeValue("rx", 3);
+                    box.SetAttributeValue("ry", 3);
+                }
+            }
+            else if (kind == "note" && theme is not null)
+            {
+                foreach (var box in group.Elements().Where(static e => e.Name.LocalName == "rect"))
+                {
+                    box.SetAttributeValue("rx", null);
+                    box.SetAttributeValue("ry", null);
+                    box.SetAttributeValue("fill", theme.Note);
+                    box.SetAttributeValue("stroke", theme.NoteBorder);
+                }
+                foreach (var text in group.Elements().Where(static e => e.Name.LocalName == "text")) text.SetAttributeValue("fill", IsDark(theme.Note) ? "#ffffff" : "#000000");
+            }
+            else if (kind == "subgraph" && theme is not null)
+            {
+                foreach (var bar in group.Elements().Where(static e => e.Name.LocalName is "path" or "line").ToList()) bar.Remove();
+                if (group.Elements().FirstOrDefault(static e => e.Name.LocalName == "rect") is not { } frame) continue;
+                frame.SetAttributeValue("rx", null);
+                frame.SetAttributeValue("ry", null);
+                frame.SetAttributeValue("fill", theme.Group);
+                frame.SetAttributeValue("stroke", theme.GroupBorder);
+                if (group.ElementsAfterSelf().FirstOrDefault(e => e.Name.LocalName == "text" && e.Value.Trim() == (string?)group.Attribute("data-label")) is not { } name) continue;
+                // The name stands in the middle instead of on a bar of its own.
+                name.SetAttributeValue("x", double.Parse((string)frame.Attribute("x")!, CultureInfo.InvariantCulture) + double.Parse((string)frame.Attribute("width")!, CultureInfo.InvariantCulture) / 2);
+                name.SetAttributeValue("text-anchor", "middle");
+                name.SetAttributeValue("font-weight", "400");
+                name.SetAttributeValue("fill", options.Fg);
+            }
             else if (kind == "node")
             {
                 string shape = (string?)group.Attribute("data-shape") ?? "";
-                foreach (var part in group.Elements())
+                // The dots where states begin and end have the color of the lines.
+                bool isDot = shape is "statestart" or "stateend";
+                foreach (var part in group.Elements().Where(static e => e.Name.LocalName is not ("text" or "g")))
                 {
-                    if (shape == "rectangle" && part.Name.LocalName == "rect")
+                    if (shape == "rectangle")
                     {
                         part.SetAttributeValue("rx", null);
                         part.SetAttributeValue("ry", null);
                     }
-                    if (shape == "diamond" && part.Name.LocalName == "polygon" && (string?)part.Attribute("fill") == decision.Groups[1].Value)
-                    {
-                        part.SetAttributeValue("fill", options.Surface);
-                        part.SetAttributeValue("stroke", options.Border);
-                    }
+                    if (part.Attribute("fill") is { Value: not "none" } fill && (isDot || own.Contains(fill.Value))) fill.Value = isDot ? options.Line! : options.Surface!;
+                    if (part.Attribute("stroke") is { Value: not "none" } stroke && (isDot || own.Contains(stroke.Value))) stroke.Value = isDot ? options.Line! : options.Border!;
                 }
             }
             else continue;
@@ -88,20 +175,22 @@ public static partial class Diagram
         return root.ToString(SaveOptions.DisableFormatting);
     }
 
+    private sealed record MermaidTheme(string Surface, string Border, string Line, string Text, string Label, string Group, string GroupBorder, string Note = "#fff5ad", string NoteBorder = "#aaaa33");
+
     /// <summary>The colors of a theme of Mermaid.</summary>
-    private static (string Surface, string Border, string Line, string Text, string Label)? ThemeOf(DiagramColors colors) => colors.Theme switch
+    private static MermaidTheme? ThemeOf(DiagramColors colors) => colors.Theme switch
     {
-        "default" => ("#ececff", "#9370db", "#333333", "#333333", "#e8e8e8"),
-        "forest" => ("#cde498", "#13540c", "#008000", "#000000", "#e8e8e8"),
-        "neutral" => ("#eeeeee", "#999999", "#666666", "#111111", "#ffffff"),
-        "base" => ("#fff4dd", "#ecdcb9", "#0b0b0b", "#000b22", "#fff4dd"),
-        "dark" => ("#1f2020", "#cccccc", "#d3d3d3", "#cccccc", "#585858"),
+        "default" => new("#ececff", "#9370db", "#333333", "#333333", "#e8e8e8", "#ffffde", "#aaaa33"),
+        "forest" => new("#cde498", "#13540c", "#000000", "#000000", "#e8e8e8", "#cdffb2", "#6eaa49", NoteBorder: "#6eaa49"),
+        "neutral" => new("#eeeeee", "#999999", "#666666", "#000000", "#ffffff", "#fcfcfc", "#707070", "#666666", "#999999"),
+        "base" => new("#fff4dd", "#eedcbb", "#0b0b0b", "#333333", "#e8ddff", "#f7faff", "#d0dbf3"),
+        "dark" => new("#1f2020", "#cccccc", "#d3d3d3", "#cccccc", "#585858", "#474949", "#666666", "#474949", "#2e2e2e"),
         _ => null,
     };
 
     private static RenderOptions Themed(RenderOptions options, DiagramColors colors)
     {
-        var (surface, border, line, text, _) = ThemeOf(colors)!.Value;
+        var (surface, border, line, text) = ThemeOf(colors) is { } theme ? (theme.Surface, theme.Border, theme.Line, theme.Text) : default;
         bool isDarkTheme = colors.Theme == "dark", isDarkPage = IsDark(colors.Background);
         // The labels of a light theme would vanish on a dark page and the other way round, so it brings its paper along.
         string background = isDarkTheme == isDarkPage ? colors.Background : isDarkTheme ? "#333333" : "#ffffff";
@@ -159,7 +248,7 @@ public static partial class Diagram
         var result = new StringBuilder("flowchart TD\n");
         foreach (var (name, (shape, text)) in nodes)
         {
-            string quoted = $"\"{(text.Length == 0 ? name : text).Replace("\"", "#quot;", StringComparison.Ordinal)}\"";
+            string quoted = $"\"{(text.Length > 0 ? text : shape switch { "start" => "Start", "end" => "End", _ => name }).Replace("\"", "#quot;", StringComparison.Ordinal)}\"";
             result.Append("  ").Append(Id(name)).Append(shape switch
             {
                 "start" or "end" => $"([{quoted}])", "subroutine" => $"[[{quoted}]]", "condition" => $"{{{quoted}}}", "inputoutput" or "input" or "output" => $"[/{quoted}/]", _ => $"[{quoted}]",
@@ -170,52 +259,6 @@ public static partial class Diagram
 
         // "end" is a keyword of Mermaid.
         static string Id(string name) => "n_" + name.Replace('-', '_');
-    }
-
-    // ---- js-sequence-diagrams ----------------------------------------------------------------------------------
-
-    [GeneratedRegex(@"^\s*(.+?)\s*(-->>|->>|-->|->)\s*(.+?)\s*:\s*(.*)$")]
-    private static partial Regex SequenceSignal();
-
-    [GeneratedRegex(@"^\s*note\s+(left of|right of|over)\s+(.+?)\s*:\s*(.*)$", RegexOptions.IgnoreCase)]
-    private static partial Regex SequenceNote();
-
-    internal static string FromSequence(string source)
-    {
-        var actors = new Dictionary<string, string>();
-        var declarations = new StringBuilder();
-        var body = new StringBuilder();
-        string? title = null;
-        foreach (string raw in source.Split('\n'))
-        {
-            string line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith('#')) continue;
-            if (line.StartsWith("title", StringComparison.OrdinalIgnoreCase) && line.IndexOf(':') is > 0 and var colon) title = line[(colon + 1)..].Trim();
-            else if (line.StartsWith("participant ", StringComparison.OrdinalIgnoreCase))
-            {
-                string[] names = Regex.Split(line[12..], @"\s+as\s+", RegexOptions.IgnoreCase);
-                string id = Actor(names[^1], names[0]);
-                if (id.Length == 0) throw new FormatException($"Cannot read “{line}”");
-            }
-            else if (SequenceNote().Match(line) is { Success: true } note)
-                body.Append("  Note ").Append(note.Groups[1].Value.ToLowerInvariant()).Append(' ').Append(string.Join(",", note.Groups[2].Value.Split(',').Select(n => Actor(n)))).Append(": ").Append(Message(note.Groups[3].Value)).Append('\n');
-            else if (SequenceSignal().Match(line) is { Success: true } signal)
-                body.Append("  ").Append(Actor(signal.Groups[1].Value)).Append(signal.Groups[2].Value switch { "->" => "->>", "-->" => "-->>", "->>" => "-)", _ => "--)" }).Append(Actor(signal.Groups[3].Value)).Append(": ").Append(Message(signal.Groups[4].Value)).Append('\n');
-            else throw new FormatException($"Cannot read “{line}”");
-        }
-        if (actors.Count == 0) throw new FormatException("The diagram has no elements");
-        return $"sequenceDiagram\n{(title is null ? "" : $"  title: {title}\n")}{declarations}{body}";
-
-        string Actor(string name, string? shown = null)
-        {
-            name = name.Trim().Trim('"');
-            if (actors.TryGetValue(name, out var id)) return id;
-            id = actors[name] = "p" + actors.Count;
-            declarations.Append("  participant ").Append(id).Append(" as ").Append(Message((shown ?? name).Trim().Trim('"'))).Append('\n');
-            return id;
-        }
-
-        static string Message(string text) => text.Length == 0 ? " " : text.Replace(@"\n", "<br/>", StringComparison.Ordinal).Replace(";", "#59;", StringComparison.Ordinal);
     }
 
     // ---- PlantUML ----------------------------------------------------------------------------------------------
