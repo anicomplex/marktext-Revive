@@ -13,7 +13,7 @@ public enum UnitKind : byte { Text, Blank, Rule, Fence, Code, Preview, TableRow,
 public sealed class EditorUnit
 {
     /// <summary>Lines per code unit. Small enough that an edit in a huge code block lays out only a screenful.</summary>
-    public const int CodeChunkLines = 40;
+    public const int CodeChunkLines = 16;
 
     /// <summary>Longer paragraphs are cut into units of about this many characters.</summary>
     public const int TextChunk = 16_000;
@@ -354,15 +354,17 @@ public static class UnitBuilder
         /// <summary>Vertical margins at a 16 px font. Adjacent margins collapse, also through containers, as in the original style sheet.</summary>
         public void Margins()
         {
+            Block? shown = null;
             foreach (var unit in units)
             {
+                if (unit.Kind == UnitKind.Preview) shown = unit.Leaf;
                 (double top, double bottom) = unit.Leaf.Kind switch
                 {
                     BlockKind.Heading => (16, 16),
-                    BlockKind.CodeBlock or BlockKind.FrontMatter when unit.Kind == UnitKind.Code => (unit.Leaf.HasFenceLine ? 0 : 16, 8),
+                    BlockKind.Table => (24, 24),
+                    BlockKind.CodeBlock or BlockKind.FrontMatter when shown != unit.Leaf => (unit.Kind == UnitKind.Code && unit.Leaf.HasFenceLine ? 0 : 21, unit.Kind == UnitKind.Fence ? 0 : 14),
                     BlockKind.CodeBlock when unit.Kind == UnitKind.Fence => (8, 0),
-                    BlockKind.MathBlock or BlockKind.HtmlBlock => (8, 8),
-                    BlockKind.ThematicBreak => (8, 8),
+                    BlockKind.CodeBlock => (0, 8),
                     _ => (8.0, 8.0),
                 };
                 if (unit.Kind is UnitKind.Text or UnitKind.Blank && InTightItem(unit)) top = bottom = 0;

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Windows.Automation.Peers;
 using System.Windows.Threading;
 using MarkText.Revive.Core.Highlighting;
@@ -94,7 +95,7 @@ internal sealed partial class EditorView : FrameworkElement
 
     public double ColumnLeft { get; private set; }
     public double ColumnWidth { get; private set; }
-    private double TopPadding => IsTypewriterMode ? ActualHeight / 2 - Palette.TypographyOf.LineHeight : 24 * Palette.Unit;
+    private double TopPadding => IsTypewriterMode ? ActualHeight / 2 - Palette.TypographyOf.LineHeight : (Session.Markdown.Blocks[0].Kind == BlockKind.Heading ? 36 : 28) * Palette.Unit;
     private double BottomPadding => IsTypewriterMode ? ActualHeight / 2 : Math.Min(ActualHeight * 0.4, 100 * Palette.Unit);
 
     private double Snap(double value) => Math.Round(value * Palette.PixelsPerDip) / Palette.PixelsPerDip;
@@ -587,6 +588,7 @@ internal sealed partial class EditorView : FrameworkElement
             ScrollTo(VerticalOffset + distance);
             return;
         }
+        _isScrollingUp = distance < 0;
         _anchor.Delta += distance;
         Invalidate();
     }
@@ -658,6 +660,8 @@ internal sealed partial class EditorView : FrameworkElement
     private DispatcherOperation? _wrapping;
 
     /// <summary>Measures the units just below the viewport while nothing else happens, so scrolling finds them ready.</summary>
+    private bool _isScrollingUp;
+
     private void ScheduleIdleWork()
     {
         if (_placed.Exists(static p => p.Layout.IsUnfinished) && _wrapping is not { Status: DispatcherOperationStatus.Pending })
@@ -675,17 +679,18 @@ internal sealed partial class EditorView : FrameworkElement
         _idle = Dispatcher.InvokeAsync(() =>
         {
             if (!_isValid || _placed.Count == 0) return;
-            var last = _placed[^1];
-            (int Block, int Index)? at = (last.Block, last.Index);
+            // What the next frames will show is laid out between them.
+            var edge = _isScrollingUp ? _placed[0] : _placed[^1];
+            var at = (edge.Block, edge.Index);
             double height = 0;
-            long start = Environment.TickCount64;
-            while (height < ActualHeight / 2 && Environment.TickCount64 - start < 6 && NextVisible(at.Value.Block, at.Value.Index) is { } next)
+            long start = Stopwatch.GetTimestamp();
+            while (height < ActualHeight / 2 && Stopwatch.GetElapsedTime(start).TotalMilliseconds < 4 && (_isScrollingUp ? PreviousVisible(at.Block, at.Index) : NextVisible(at.Block, at.Index)) is { } next)
             {
                 height += Ensure(next.Block, next.Index).Height;
                 at = next;
             }
             Trim();
-        }, DispatcherPriority.ApplicationIdle);
+        }, DispatcherPriority.Background);
     }
 
     private readonly LinkedList<UnitLayout> _measured = [];

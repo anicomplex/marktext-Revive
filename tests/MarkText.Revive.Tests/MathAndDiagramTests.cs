@@ -133,4 +133,17 @@ public class MathAndDiagramTests
         string paper = theme == "dark" ? "#333333" : "#ffffff";
         Assert.Equal(hasPaper, svg.Contains("background:" + paper, StringComparison.OrdinalIgnoreCase));
     }
+
+    [Fact]
+    public void FlowchartsLookLikeThoseOfMermaid()
+    {
+        var svg = XDocument.Parse(Diagram.ToSvg("mermaid", "graph TD\n  A[x] -->|a long label| B{y}\n  B --> C{z}\n  style C fill:#ff0000", new DiagramColors("#ffffff", "#808080", "Open Sans", "default"))).Root!;
+        var nodes = svg.Descendants().Where(static e => (string?)e.Attribute("class") == "node").ToDictionary(static e => (string)e.Attribute("data-id")!, static e => e.Elements().First());
+        Assert.Null(nodes["A"].Attribute("rx"));
+        Assert.Equal("#ececff", (string?)nodes["B"].Attribute("fill"), ignoreCase: true);
+        Assert.Equal("#ff0000", (string?)nodes["C"].Attribute("fill"), ignoreCase: true);
+        var label = svg.Descendants().Single(static e => (string?)e.Attribute("class") == "edge-label").Elements().First();
+        Assert.Equal("#e8e8e8", (string?)label.Attribute("fill"));
+        Assert.InRange((double)label.Attribute("width")!, 70, 120);
+    }
 }

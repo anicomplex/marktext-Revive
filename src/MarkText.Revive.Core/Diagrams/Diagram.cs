@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 using Mermaider;
 using Mermaider.Models;
 
@@ -25,22 +27,81 @@ public static partial class Diagram
             _ => throw new NotSupportedException($"“{language}” diagrams are not supported."),
         };
         var options = new RenderOptions { Bg = colors.Background, Fg = colors.Foreground, Font = colors.Font, ResolveColors = true };
-        if (language.Equals("mermaid", StringComparison.OrdinalIgnoreCase)) options = Themed(options, colors);
-        return MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), options);
+        bool isThemed = language.Equals("mermaid", StringComparison.OrdinalIgnoreCase) && ThemeOf(colors) is not null;
+        if (isThemed) options = Themed(options, colors);
+        bool isGraph = isThemed && Graph().IsMatch(mermaid);
+        string svg = MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), options);
+        return isGraph ? LikeMermaid(svg, options, ThemeOf(colors)!.Value.Label) : svg;
     }
+
+    [GeneratedRegex(@"^\s*(?:%%[^\n]*\n\s*)*(?:graph|flowchart|stateDiagram)\b")]
+    private static partial Regex Graph();
+
+    /// <summary>Square boxes, plain letters of 16 px and labels on a grey ground instead of the smaller pills of the library.</summary>
+    private static string LikeMermaid(string svg, RenderOptions options, string label)
+    {
+        // The library gives decisions a color of their own. One that differs from it comes from the source and stays.
+        var decision = Regex.Match(MermaidRenderer.RenderSvg("graph TD\n  a{a}", options), "<polygon[^>]* fill=\"([^\"]+)\"");
+        var root = XElement.Parse(svg, LoadOptions.PreserveWhitespace);
+        foreach (string side in (string[])["width", "height"])
+            if (double.TryParse((string?)root.Attribute(side), CultureInfo.InvariantCulture, out double size)) root.SetAttributeValue(side, size * 16 / 14);
+        foreach (var group in root.Descendants().Where(static e => e.Name.LocalName == "g").ToList())
+        {
+            string kind = (string?)group.Attribute("class") ?? "";
+            if (kind == "edge-label")
+                foreach (var box in group.Elements().Where(static e => e.Name.LocalName == "rect"))
+                {
+                    box.SetAttributeValue("rx", null);
+                    box.SetAttributeValue("ry", null);
+                    box.SetAttributeValue("stroke", null);
+                    box.SetAttributeValue("fill", label);
+                    if (!double.TryParse((string?)box.Attribute("width"), CultureInfo.InvariantCulture, out double width) || !double.TryParse((string?)box.Attribute("x"), CultureInfo.InvariantCulture, out double x)) continue;
+                    // The letters grow from 12 to 14 units, and the pill has room for its round ends.
+                    double text = Math.Max(0, width - 18) * 14 / 12 + 6;
+                    box.SetAttributeValue("x", x + (width - text) / 2);
+                    box.SetAttributeValue("width", text);
+                }
+            else if (kind == "node")
+            {
+                string shape = (string?)group.Attribute("data-shape") ?? "";
+                foreach (var part in group.Elements())
+                {
+                    if (shape == "rectangle" && part.Name.LocalName == "rect")
+                    {
+                        part.SetAttributeValue("rx", null);
+                        part.SetAttributeValue("ry", null);
+                    }
+                    if (shape == "diamond" && part.Name.LocalName == "polygon" && (string?)part.Attribute("fill") == decision.Groups[1].Value)
+                    {
+                        part.SetAttributeValue("fill", options.Surface);
+                        part.SetAttributeValue("stroke", options.Border);
+                    }
+                }
+            }
+            else continue;
+            foreach (var text in group.Descendants().Where(static e => e.Name.LocalName == "text" && (string?)e.Attribute("font-weight") == "500"))
+            {
+                text.SetAttributeValue("font-weight", "400");
+                text.SetAttributeValue("font-size", "0.875rem");
+            }
+        }
+        return root.ToString(SaveOptions.DisableFormatting);
+    }
+
+    /// <summary>The colors of a theme of Mermaid.</summary>
+    private static (string Surface, string Border, string Line, string Text, string Label)? ThemeOf(DiagramColors colors) => colors.Theme switch
+    {
+        "default" => ("#ececff", "#9370db", "#333333", "#333333", "#e8e8e8"),
+        "forest" => ("#cde498", "#13540c", "#008000", "#000000", "#e8e8e8"),
+        "neutral" => ("#eeeeee", "#999999", "#666666", "#111111", "#ffffff"),
+        "base" => ("#fff4dd", "#ecdcb9", "#0b0b0b", "#000b22", "#fff4dd"),
+        "dark" => ("#1f2020", "#cccccc", "#d3d3d3", "#cccccc", "#585858"),
+        _ => null,
+    };
 
     private static RenderOptions Themed(RenderOptions options, DiagramColors colors)
     {
-        var (surface, border, line, text) = colors.Theme switch
-        {
-            "default" => ("#ececff", "#9370db", "#333333", "#333333"),
-            "forest" => ("#cde498", "#13540c", "#008000", "#000000"),
-            "neutral" => ("#eeeeee", "#999999", "#666666", "#111111"),
-            "base" => ("#fff4dd", "#ecdcb9", "#0b0b0b", "#000b22"),
-            "dark" => ("#1f2020", "#cccccc", "#d3d3d3", "#cccccc"),
-            _ => default,
-        };
-        if (surface is null) return options;
+        var (surface, border, line, text, _) = ThemeOf(colors)!.Value;
         bool isDarkTheme = colors.Theme == "dark", isDarkPage = IsDark(colors.Background);
         // The labels of a light theme would vanish on a dark page and the other way round, so it brings its paper along.
         string background = isDarkTheme == isDarkPage ? colors.Background : isDarkTheme ? "#333333" : "#ffffff";

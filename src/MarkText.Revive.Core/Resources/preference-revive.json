@@ -5,7 +5,7 @@
   "sideBarWidth": 280,
   "sideBarPanel": "files",
   "tabBarVisible": false,
-  "tocVisible": false,
+  "tocVisible": true,
   "tocWidth": 240,
   "typewriter": false,
   "focus": false,

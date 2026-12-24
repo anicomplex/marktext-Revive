@@ -10,7 +10,7 @@ namespace MarkText.Revive.Shell;
 /// <summary>What appears under the mouse: the handle of a block, and the buttons of links, footnotes, code and previews.</summary>
 internal sealed partial class EditorTools
 {
-    private double _hoverOffset;
+    private double _hoverOffset, _hoverExtent;
     private Border? _linkBar, _previewBar;
     private Button? _handle, _anchorLink;
     private DispatcherTimer? _linkTimer;
@@ -190,10 +190,16 @@ internal sealed partial class EditorTools
         }
         // The mark for folding stands right in front of a heading.
         double left = _view.ColumnLeft - (isHeading ? 46 : 30);
-        if (!CanEdit || left < 2) return;
-        _handle = Tool("drag", "revive.blockMenu", () => { });
+        if (left < 2) return;
+        string kind = IconOf(_session.Locate(offset));
+        _handle = Tool(kind, "revive.blockMenu", () => { });
         _handle.Width = 22;
         _handle.Height = 26;
+        _handle.IsHitTestVisible = CanEdit;
+        ToolTipService.SetPlacement(_handle, PlacementMode.Top);
+        // The icon tells what the block is, and turns into a grip under the pointer.
+        _handle.MouseEnter += (_, _) => ((Icon)_handle!.Content).Name_ = "drag";
+        _handle.MouseLeave += (sender, _) => ((Icon)((Button)sender).Content).Name_ = kind;
         _handle.PreviewMouseLeftButtonDown += (_, e) =>
         {
             e.Handled = true;
@@ -224,6 +230,26 @@ internal sealed partial class EditorTools
             _dropLine = Remove(_dropLine);
         };
         Place(_handle, new Point(left, block.Top + (block.LineHeight - 26) / 2));
+    }
+
+    private string IconOf(UnitRef reference)
+    {
+        var unit = reference.Unit;
+        var block = unit.Containers.Length > 0 ? unit.Containers[0] : unit.Leaf;
+        return block.Kind switch
+        {
+            BlockKind.Heading => "h" + block.Level,
+            BlockKind.BlockQuote => "quote",
+            BlockKind.List => block.Children.Exists(static i => i.Task != TaskState.None) ? "task-list" : block.Ordered ? "order-list" : "bullet-list",
+            BlockKind.CodeBlock => UnitBuilder.IsDiagram(UnitBuilder.LanguageOf(block, _session.Text, reference.Origin)) ? "diagram" : "code",
+            BlockKind.FrontMatter => "front-matter",
+            BlockKind.MathBlock => "math",
+            BlockKind.HtmlBlock => "html",
+            BlockKind.Table => "table",
+            BlockKind.ThematicBreak => "rule",
+            BlockKind.FootnoteDefinition => "superscript",
+            _ => "paragraph",
+        };
     }
 
     private void ShowDropLine(double y)

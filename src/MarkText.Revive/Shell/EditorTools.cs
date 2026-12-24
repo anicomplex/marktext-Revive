@@ -128,8 +128,9 @@ internal sealed partial class EditorTools
         UpdateTableBar();
         UpdateFormula();
         if (_imageBar is not null) UpdateImageBar();
-        if (edited || _hoverOffset != _view.VerticalOffset) HideHovered();
-        _hoverOffset = _view.VerticalOffset;
+        // A picture or diagram that has just been loaded moves the text as well.
+        if (edited || _hoverOffset != _view.VerticalOffset || _hoverExtent != _view.ExtentHeight) HideHovered();
+        (_hoverOffset, _hoverExtent) = (_view.VerticalOffset, _view.ExtentHeight);
     }
 
     /// <summary>Closes what is open. Returns whether there was something to close.</summary>

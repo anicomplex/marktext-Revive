@@ -125,7 +125,7 @@ internal sealed class Palette
         if (text.EndsWith("px")) return Math.Clamp(Number("px"), 200, 10000);
         if (text.EndsWith("ch")) return Math.Clamp(Number("ch") * 8.8, 200, 10000);
         if (text.EndsWith('%')) return -Math.Clamp(Number("%"), 10, 100) / 100;
-        return 750;
+        return theme.EditorWidth;
     }
 
     public SolidColorBrush Brush(Rgba color)
@@ -212,7 +212,6 @@ internal sealed class Palette
         if (inline.HasFlag(InlineStyle.Link))
         {
             brush = Brush("linkColor");
-            decorations.Add(Line(TextDecorationLocation.Underline, brush));
         }
         if (inline.HasFlag(InlineStyle.Underline)) decorations.Add(Line(TextDecorationLocation.Underline, brush));
         if (inline.HasFlag(InlineStyle.Addition)) brush = Brush(new Rgba(0x1a, 0x7f, 0x37));

@@ -93,7 +93,7 @@ internal sealed class TitleBar : Grid
         if (tab.Folder is { } folder)
         {
             // Isolates keep the separators in order when a folder has a right-to-left name.
-            foreach (string part in folder.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).TakeLast(6))
+            foreach (string part in folder.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).TakeLast(3))
                 _path.Inlines.Add(new Run($"\u2068{part}\u2069  ›  ") { Foreground = (Brush)FindResource("editorColor50") });
         }
         _path.Inlines.Add(new Run(tab.Title));
@@ -104,9 +104,8 @@ internal sealed class TitleBar : Grid
     {
         if (_window.ActiveTab is not { } tab) return;
         string kind = _window.Services.Preferences.String("wordCount");
-        var count = _window.SelectionCount ?? tab.Statistics;
-        string text = Value(count, kind).ToString("N0") + " " + Label(kind);
-        _count.Text = _window.SelectionCount is null ? text : $"{Value(count, kind):N0} / {Value(tab.Statistics, kind):N0} {Label(kind)}";
+        string total = Value(tab.Statistics, kind).ToString("N0");
+        _count.Text = $"{Label(kind)} {(_window.SelectionCount is { } count ? $"{Value(count, kind):N0} / {total}" : total)}";
     }
 
     private static int Value(WordCount count, string kind) => kind switch { "character" => count.Characters, "all" => count.All, "paragraph" => count.Paragraphs, _ => count.Words };

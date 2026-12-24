@@ -102,6 +102,12 @@ public sealed class Theme
         IsDark = s_dark.Contains(id);
         _variables = Variables(Read("theme.index.css"));
         if (id != "light") foreach (var pair in Variables(Read($"theme.{id}.theme.css"))) _variables[pair.Key] = pair.Value;
+        else
+        {
+            // Only the other themes hand these on to the editor. The light one shows what the style sheet of the editor says.
+            _variables["listMarkerColor"] = "var(--editorColor)";
+            _variables["selectionColor"] = "rgba(45, 170, 219, 0.3)";
+        }
         foreach (var pair in Variables(customCss)) _variables[pair.Key] = pair.Value;
         TokenColors = ReadTokens(id);
     }
@@ -154,6 +160,12 @@ public sealed class Theme
     }
 
     public Rgba Background => this["editorBgColor"];
+
+    /// <summary>Width of the editor with its margins, unless the user has set another one.</summary>
+    public double EditorWidth => Id == "light" ? 800 : 750;
+
+    /// <summary>These themes draw square task boxes instead of round ones.</summary>
+    public bool HasSquareTasks => Id is "graphite" or "one-dark" or "ulysses";
 
     public Rgba CodeText => _variables.ContainsKey("codeBlockColor") ? this["codeBlockColor"] : this["editorColor"];
 

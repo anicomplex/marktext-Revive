@@ -229,7 +229,6 @@ internal sealed class TableRowLayout : UnitLayout
     {
         double line = 1 / _palette.PixelsPerDip * Math.Max(1, Math.Round(_palette.PixelsPerDip));
         var brush = _palette.Brush("tableBorderColor");
-        if (_isHeader) dc.DrawRectangle(_palette.Brush("editorColor04"), null, new Rect(0, 0, TableWidth, Height));
         dc.DrawRectangle(brush, null, new Rect(0, 0, TableWidth + line, line));
         if (_isLast) dc.DrawRectangle(brush, null, new Rect(0, Height, TableWidth + line, line));
         double x = 0;

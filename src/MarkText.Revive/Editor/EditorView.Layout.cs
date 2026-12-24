@@ -95,8 +95,9 @@ internal sealed partial class EditorView
         {
             case UnitKind.Fence:
                 projection = Projection.Plain(isActive ? text.Text : string.Empty);
-                padding = new Point(Snap(CodePadding * 0.6), Snap(4 * Palette.Unit));
-                bottom = Snap(2 * Palette.Unit);
+                // The language stands in the upper margin of the code and takes no room of its own.
+                padding = new Point(CodePadding, 0);
+                bottom = CodePadding + 1 - Palette.Style(role).LineHeight;
                 break;
             case UnitKind.Rule:
                 projection = Projection.Plain(text.Text, InlineStyle.Marker);
@@ -519,15 +520,24 @@ internal sealed partial class EditorView
         if (item.Task != TaskState.None)
         {
             var box = CheckBoxBounds(x, baseline);
-            bool isChecked = item.Task == TaskState.Checked;
+            bool isChecked = item.Task == TaskState.Checked, isSquare = Palette.Theme.HasSquareTasks;
             var accent = Palette.Brush("themeColor");
-            var border = isChecked ? accent : Palette.Brush("editorColor40");
-            dc.DrawRoundedRectangle(isChecked ? accent : null, new Pen(border, 1.5 * u), box, 3 * u, 3 * u);
+            double radius = isSquare ? 2 * u : box.Width / 2 - u;
+            dc.DrawRoundedRectangle(isChecked ? accent : Palette.Brush("editorBgColor"), new Pen(isChecked ? accent : Palette.Brush(isSquare ? "editorColor" : "editorColor50"), 2 * u), Rect.Inflate(box, -u, -u), radius, radius);
             if (!isChecked) return;
-            var pen = new Pen(Brushes.White, 1.8 * u) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round };
-            dc.DrawLine(pen, new Point(box.X + box.Width * 0.24, box.Y + box.Height * 0.52), new Point(box.X + box.Width * 0.44, box.Y + box.Height * 0.72));
-            dc.DrawLine(pen, new Point(box.X + box.Width * 0.44, box.Y + box.Height * 0.72), new Point(box.X + box.Width * 0.77, box.Y + box.Height * 0.3));
+            var pen = new Pen(isSquare ? Brushes.White : Palette.Brush("editorBgColor"), 2 * u);
+            var check = new StreamGeometry();
+            using (var context = check.Open())
+            {
+                context.BeginFigure(At(0.22, 0.42), false, false);
+                context.LineTo(At(0.415, 0.617), true, false);
+                context.LineTo(At(0.77, 0.265), true, false);
+            }
+            check.Freeze();
+            dc.DrawGeometry(null, pen, check);
             return;
+
+            Point At(double left, double top) => new(box.X + box.Width * left, box.Y + box.Height * top);
         }
         if (list.Ordered)
         {
@@ -536,15 +546,16 @@ internal sealed partial class EditorView
             return;
         }
         var center = new Point(x - 14 * u, baseline - Palette.FontSize * 0.28);
-        double radius = 2.8 * u;
-        if (depth <= 1) dc.DrawEllipse(brush, null, center, radius, radius);
-        else if (depth == 2) dc.DrawEllipse(null, new Pen(brush, 1 * u), center, radius, radius);
-        else dc.DrawRectangle(brush, null, new Rect(Snap(center.X - radius), Snap(center.Y - radius), Snap(2 * radius), Snap(2 * radius)));
+        double dot = 2.8 * u;
+        if (depth <= 1) dc.DrawEllipse(brush, null, center, dot, dot);
+        else if (depth == 2) dc.DrawEllipse(null, new Pen(brush, 1 * u), center, dot, dot);
+        else dc.DrawRectangle(brush, null, new Rect(Snap(center.X - dot), Snap(center.Y - dot), Snap(2 * dot), Snap(2 * dot)));
     }
 
     private Rect CheckBoxBounds(double x, double baseline)
     {
-        double size = Snap(15 * Palette.Unit);
-        return new Rect(Snap(x - 24 * Palette.Unit), Snap(baseline - Palette.FontSize * 0.36 - size / 2), size, size);
+        bool isSquare = Palette.Theme.HasSquareTasks;
+        double size = Snap((isSquare ? 16 : 18) * Palette.Unit), middle = baseline - Palette.TypographyOf.Ascent + Palette.TypographyOf.NaturalHeight / 2;
+        return new Rect(Snap(x - (isSquare ? 24 : 25) * Palette.Unit), Snap(middle - size / 2), size, size);
     }
 }
