@@ -150,6 +150,12 @@ public sealed class TextDocument
         if (_undo.Count > 0) _undo[^1].Sealed = true;
     }
 
+    /// <summary>Like <see cref="SealUndo"/>, but does nothing while an edit is in progress and moves the caret itself.</summary>
+    public void SealUndoAfterMove()
+    {
+        if (_groupDepth == 0) SealUndo();
+    }
+
     /// <summary>Records where the caret ended up when the owner moves it after the edit itself.</summary>
     public void UpdateLastSelection(Selection selection)
     {

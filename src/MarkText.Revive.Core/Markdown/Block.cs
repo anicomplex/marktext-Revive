@@ -162,8 +162,11 @@ public sealed class TopBlock
     /// <summary>True for text whose block structure a background parse still has to compute.</summary>
     public bool IsPending { get; init; }
 
-    /// <summary>Layout cache owned by the view. It lives and dies with the block, so reuse keeps the layout too.</summary>
+    /// <summary>Height cache owned by the view. It lives and dies with the block, so reuse keeps the layout too.</summary>
     public object? ViewState { get; set; }
+
+    /// <summary>Editor units with the position flags they were built for.</summary>
+    internal (Editing.EditorUnit[] Units, int Flags)? Units { get; set; }
 
     /// <summary>Statistics cache owned by <see cref="DocumentStatistics"/>.</summary>
     internal WordCount? Count { get; set; }

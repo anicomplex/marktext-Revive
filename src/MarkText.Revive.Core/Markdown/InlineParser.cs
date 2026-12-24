@@ -138,7 +138,8 @@ public ref struct InlineParser
     public static InlineNode[] Parse(string text, MarkdownOptions options, ILinkResolver? links = null) =>
         text.Length == 0 ? [] : ParseRange(text, 0, text.Length, options, links);
 
-    private static InlineNode[] ParseRange(string text, int start, int end, MarkdownOptions options, ILinkResolver? links)
+    /// <summary>Parses a part of a text. Node offsets count from the start of the whole text.</summary>
+    public static InlineNode[] ParseRange(string text, int start, int end, MarkdownOptions options, ILinkResolver? links)
     {
         var parser = new InlineParser(text, start, end, options, links);
         parser.Run();
