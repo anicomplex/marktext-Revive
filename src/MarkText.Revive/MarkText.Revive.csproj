@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <RootNamespace>MarkText.Revive</RootNamespace>
+    <AssemblyName>MarkTextRevive</AssemblyName>
+    <AssemblyTitle>MarkText Revive</AssemblyTitle>
+    <ApplicationIcon>../../packages/desktop/static/icon.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TieredPGO>true</TieredPGO>
+    <ConcurrentGarbageCollection>true</ConcurrentGarbageCollection>
+    <UseSystemResourceKeys>false</UseSystemResourceKeys>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MarkText.Revive.Core/MarkText.Revive.Core.csproj" />
+    <InternalsVisibleTo Include="MarkText.Revive.UiTests" />
+    <InternalsVisibleTo Include="MarkTextReviveBenchmarks" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Fonts/*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="../../packages/muya/src/assets/styles/fonts/DejaVuSansMono*.ttf" Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>
