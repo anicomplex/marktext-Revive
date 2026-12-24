@@ -131,3 +131,6 @@ for (const size of sizes) {
   }
 }
 if (options.output) fs.writeFileSync(options.output, JSON.stringify(results, null, 2))
+
+// Connections to programs that were killed would keep this one running.
+process.exit(0)

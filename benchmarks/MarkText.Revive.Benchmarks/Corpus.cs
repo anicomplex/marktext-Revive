@@ -2,7 +2,10 @@ using System.Text;
 
 namespace MarkText.Revive.Benchmarks;
 
-/// <summary>Generated texts. The same seed gives the same text, so results of different days and programs can be compared.</summary>
+/// <summary>
+/// Generated texts. They are the same on every run, so results of different days and programs can be compared. Texts of
+/// different sizes have nothing in common: what a cache remembers of one must not make the next one look faster.
+/// </summary>
 internal static class Corpus
 {
     public static readonly string[] Kinds = ["text", "chinese", "mixed", "markdown", "table", "list", "code", "math", "line"];
@@ -13,9 +16,10 @@ internal static class Corpus
 
     public static string Create(string kind, int length)
     {
-        var random = new Random(20240501);
+        int variant = length / 1000;
+        var random = new Random(20240501 + variant);
         var text = new StringBuilder(length + 2000);
-        for (int part = 1; text.Length < length; part++) Add(text, kind, part, random, length);
+        for (int part = variant * 100 + 1; text.Length < length; part++) Add(text, kind, part, random, length);
         // Never ends inside of a surrogate pair or a line of a table.
         int end = kind == "line" ? length : text.ToString(0, Math.Min(length, text.Length)).LastIndexOf('\n') + 1;
         if (end <= 0) end = Math.Min(length, text.Length);

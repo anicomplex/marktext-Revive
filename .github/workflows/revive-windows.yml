@@ -145,7 +145,7 @@ jobs:
           npm_config_user_agent: pnpm
       - name: Measure
         timeout-minutes: 20
-        run: node benchmarks/Original/measure.mjs --corpus corpus --timeout 60 --output original.json | Tee-Object original.md
+        run: node benchmarks/Original/measure.mjs --corpus corpus --sizes 10000,100000,1000000 --timeout 60 --output original.json | Tee-Object original.md
       - name: Summary
         if: always()
         run: Get-Content original.md | Add-Content $env:GITHUB_STEP_SUMMARY

@@ -68,6 +68,7 @@ internal sealed partial class EditorView : FrameworkElement
     public void Reset()
     {
         _version++;
+        while (_measured.Last is { } last) Forget(last.Value);
         ResetMap();
         InvalidateVisual();
         Invalidate();
@@ -296,6 +297,7 @@ internal sealed partial class EditorView : FrameworkElement
         _map.Splice(e.Index, e.Removed.Count, e.Added.Count);
         CarryLeaves(e);
         for (int i = 0; i < e.Added.Count; i++) Estimate(e.Index + i);
+        ForgetRemoved(e);
         _activeBlock = -1;
         _activeLeaf = null;
         if (Session.HasFolds) RefreshFolding();
@@ -303,6 +305,30 @@ internal sealed partial class EditorView : FrameworkElement
         if (!_revealAfterParsing || Session.Markdown.IsParsing) return;
         _revealAfterParsing = false;
         Dispatcher.InvokeAsync(() => RevealCaret(), DispatcherPriority.Render);
+    }
+
+    /// <summary>Frees the layouts of blocks that are gone. The session has already handed on those that are still of use.</summary>
+    private void ForgetRemoved(BlocksChangedEventArgs e)
+    {
+        var kept = new HashSet<object>(ReferenceEqualityComparer.Instance);
+        foreach (var top in e.Added)
+        {
+            if (top.Units is not { } known) continue;
+            foreach (var unit in known.Units)
+            {
+                if (unit.View is not null) kept.Add(unit.View);
+                if (unit.Replaced is not null) kept.Add(unit.Replaced);
+            }
+        }
+        foreach (var top in e.Removed)
+        {
+            if (top.Units is not { } known) continue;
+            foreach (var unit in known.Units)
+            {
+                if (unit.View is UnitLayout view && !kept.Contains(view)) Forget(view);
+                if (unit.Replaced is UnitLayout replaced && !kept.Contains(replaced)) Forget(replaced);
+            }
+        }
     }
 
     private void OnTextChanged(object? sender, TextChangedEventArgs e)
@@ -680,7 +706,7 @@ internal sealed partial class EditorView : FrameworkElement
     /// <summary>Frees layouts that have not been on screen for a while. Their heights stay known.</summary>
     private void Trim()
     {
-        const int Keep = 1500, KeepCharacters = 400_000;
+        const int Keep = 1500, KeepCharacters = 150_000;
         for (var node = _measured.First; node is not null && (_measured.Count > Keep || _measuredSize > KeepCharacters);)
         {
             var layout = node.Value;

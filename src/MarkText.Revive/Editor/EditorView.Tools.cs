@@ -63,6 +63,7 @@ internal sealed partial class EditorView
     /// <summary>Where a dragged block would go: the start of the outermost block that is closest, or the end of the text.</summary>
     public (int Offset, double Y)? GapAt(double y)
     {
+        EnsureValid();
         (int Offset, double Y)? best = null;
         double distance = double.MaxValue;
         int last = -1;

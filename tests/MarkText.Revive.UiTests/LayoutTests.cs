@@ -27,7 +27,22 @@ internal static class LayoutTests
     private static void EditedCodeLooksLikeNewCode() =>
         Compare("```js\n" + Repeat("function add (a, b) {\n\treturn a + b // 注释\n}\n\n/* a comment\n   of two lines */\n", 12) + "```\n", 4, 90);
 
+    /// <summary>With and without time for the lines below an edit: how far each key gets must make no difference in the end.</summary>
     private static void Compare(string text, int seed, int edits)
+    {
+        double usual = TextFlow.MostTime;
+        try
+        {
+            foreach (double time in (double[])[1000, 0])
+            {
+                TextFlow.MostTime = time;
+                Edit(text, seed, edits);
+            }
+        }
+        finally { TextFlow.MostTime = usual; }
+    }
+
+    private static void Edit(string text, int seed, int edits)
     {
         using var bench = new Bench(text);
         var random = new Random(seed);
@@ -105,5 +120,27 @@ internal static class LayoutTests
             times.Sort();
             Check.That(times[20] < 60 && times[^1] < 400, $"{text[..12]}: {times[20]:0} ms, longest {times[^1]:0} ms");
         }
+    }
+
+    /// <summary>Layouts of text that is gone must go too. They need many times the memory of the text.</summary>
+    [UiTest]
+    private static void PastedAndRemovedTextLeavesNothingBehind()
+    {
+        using var bench = new Bench(Repeat(Words, 10));
+        string pasted = Repeat("# Title\n\n" + Words + "\n\n- " + Words + "\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n", 40);
+        long first = 0, last = 0;
+        for (int i = 0; i < 16; i++)
+        {
+            bench.View.Execute(static s => s.MoveTo(s.Text.Length));
+            bench.View.Execute(s => s.Paste(pasted));
+            Desk.Settle();
+            // The mouse and the caret ask for places at any time, also right after a change.
+            bench.View.Execute(static s => s.Undo());
+            Check.That(bench.View.CaretBounds(bench.Session.Caret) is not null, "no caret after undo");
+            Desk.Settle();
+            last = GC.GetTotalMemory(true);
+            if (i == 3) first = last;
+        }
+        Check.That(last - first < 1_500_000, $"{(last - first) / 1024} KB more after 12 rounds");
     }
 }

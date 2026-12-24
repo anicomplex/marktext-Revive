@@ -65,6 +65,7 @@ internal sealed partial class EditorView
 
     private Placed? PlacedAt(int offset)
     {
+        EnsureValid();
         var unit = Session.Locate(offset);
         foreach (var placed in _placed) if (placed.Block == unit.Block && placed.Index == unit.Index) return placed;
         return null;
@@ -354,6 +355,7 @@ internal sealed partial class EditorView
 
     private Placed? UnitUnder(Point point)
     {
+        EnsureValid();
         foreach (var placed in _placed) if (point.Y >= placed.Y && point.Y < placed.Y + placed.Layout.Height) return placed;
         return null;
     }
