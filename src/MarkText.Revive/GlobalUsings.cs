@@ -9,3 +9,5 @@ global using MarkText.Revive.Core.Text;
 global using MarkText.Revive.Core.Theming;
 global using Block = MarkText.Revive.Core.Markdown.Block;
 global using TableRow = MarkText.Revive.Core.Markdown.TableRow;
+global using Fonts = MarkText.Revive.Editor.Fonts;
+global using Localization = MarkText.Revive.Core.Settings.Localization;
