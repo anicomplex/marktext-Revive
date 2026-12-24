@@ -18,9 +18,9 @@ internal static class FormulaRenderer
 
     public static Rendered Get(string source, bool isDisplay)
     {
-        if (s_cache.TryGetValue((source, isDisplay), out var rendered)) return rendered;
-        // Formulas are small, so forgetting all of them now and then is simpler than keeping track of their use.
-        if (s_cache.Count >= MostKept) s_cache.Clear();
+        // Pages are laid out on a thread of their own.
+        lock (s_cache) if (s_cache.TryGetValue((source, isDisplay), out var known)) return known;
+        Rendered rendered;
         var formula = Formula.Parse(source, isDisplay);
         if (formula.Error is not null) rendered = new Rendered(formula.Error, null, null);
         else
@@ -28,7 +28,12 @@ internal static class FormulaRenderer
             var (body, tag) = formula.Layout(Measure);
             rendered = new Rendered(null, body, tag);
         }
-        return s_cache[(source, isDisplay)] = rendered;
+        lock (s_cache)
+        {
+            // Formulas are small, so forgetting all of them now and then is simpler than keeping track of their use.
+            if (s_cache.Count >= MostKept) s_cache.Clear();
+            return s_cache[(source, isDisplay)] = rendered;
+        }
     }
 
     private static FormattedText Text(string text, double size, bool isBold, bool isItalic, Brush brush) =>

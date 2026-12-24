@@ -281,7 +281,7 @@ internal sealed class HtmlPreview : IDisposable
             link = new InlineNode(InlineKind.Link, 0, 0) { Url = href, Title = node["title"] };
             style |= InlineStyle.Link;
         }
-        return look with { Style = style, Color = node["color"] ?? node.Style("color") ?? look.Color, Link = link };
+        return look with { Style = style, Color = node.Tag.Attributes is null ? look.Color : InlineColor.Of(node.Tag).PackOver(look.Color), Link = link };
     }
 
     private double Paragraph(List<HtmlNode> nodes, double x, double y, double width, Look look, ref double used)

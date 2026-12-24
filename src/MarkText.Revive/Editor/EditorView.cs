@@ -223,6 +223,8 @@ internal sealed partial class EditorView : FrameworkElement
     /// <summary>Whether a unit takes part in the layout. Sources of previews and spare blank lines only show up around the caret.</summary>
     private bool IsUnitVisible(EditorUnit unit, int block)
     {
+        // Paper has no use for the language of code, for definitions of links and for blank lines.
+        if (Palette.Page is not null && (unit.Kind is UnitKind.Fence or UnitKind.Blank || unit.Leaf.Kind == BlockKind.LinkDefinition)) return false;
         switch (unit.Kind)
         {
             case UnitKind.Blank:
@@ -434,6 +436,7 @@ internal sealed partial class EditorView : FrameworkElement
         Draw();
         DrawSelection();
         PlaceCaret();
+        DrawOverlay();
         ScrollChanged?.Invoke();
         ScheduleIdleWork();
     }

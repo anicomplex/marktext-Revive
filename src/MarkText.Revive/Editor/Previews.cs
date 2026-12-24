@@ -21,6 +21,16 @@ internal sealed class DiagramStore
     private const int MostKept = 200;
     private readonly Dictionary<(string, string, DiagramColors), DiagramEntry> _entries = [];
     private readonly HashSet<string> _allowed = [];
+    private readonly Dictionary<string, string> _answers = [];
+
+    /// <summary>Takes over what a server already drew, so that another thread does not have to ask again.</summary>
+    public void Adopt(DiagramStore other)
+    {
+        foreach (var ((language, source, _), entry) in other._entries) if (entry.Svg is not null && Diagram.NeedsServer(language)) _answers[source] = entry.Svg;
+    }
+
+    /// <summary>What the server drew for a source, if it was asked.</summary>
+    public string? AnswerFor(string source) => _answers.GetValueOrDefault(source) ?? _entries.FirstOrDefault(e => e.Key.Item2 == source && e.Value.Svg is not null).Value?.Svg;
 
     public string PlantUmlServer { get; set; } = "https://www.plantuml.com/plantuml";
     public event Action<DiagramEntry>? Loaded;
@@ -31,7 +41,7 @@ internal sealed class DiagramStore
         if (_entries.TryGetValue((language, source, colors), out var entry)) return entry;
         if (_entries.Count >= MostKept) _entries.Clear();
         entry = _entries[(language, source, colors)] = new DiagramEntry();
-        if (Diagram.NeedsServer(language) && !_allowed.Contains(source)) entry.State = DiagramState.NeedsConsent;
+        if (Diagram.NeedsServer(language) && !_allowed.Contains(source) && !_answers.ContainsKey(source)) entry.State = DiagramState.NeedsConsent;
         else Render(entry, language, source, colors);
         return entry;
     }
@@ -48,7 +58,7 @@ internal sealed class DiagramStore
         {
             (entry.Svg, (entry.Drawing, entry.Size)) = await Task.Run(async () =>
             {
-                string svg = Diagram.NeedsServer(language) ? await ImageStore.DownloadTextAsync(Diagram.PlantUmlAddress(source, PlantUmlServer)) : Diagram.ToSvg(language, source, colors);
+                string svg = _answers.GetValueOrDefault(source) ?? (Diagram.NeedsServer(language) ? await ImageStore.DownloadTextAsync(Diagram.PlantUmlAddress(source, PlantUmlServer)) : Diagram.ToSvg(language, source, colors));
                 return (svg, Svg.Render(svg));
             });
             entry.State = DiagramState.Ready;
@@ -95,7 +105,7 @@ internal sealed partial class EditorView
         if (found) Invalidate();
     }
 
-    private DiagramColors DiagramColors => new(Hex(Palette.Theme.Background), Hex(Palette.Theme["editorColor"]), "Open Sans");
+    public DiagramColors DiagramColors => new(Hex(Palette.Theme.Background), Hex(Palette.Theme["editorColor"]), "Open Sans");
     private static string Hex(Rgba color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
 
     private DrawnLayout CreatePreview(LeafState state, EditorUnit unit, int origin, double width, TextRole role)
@@ -135,12 +145,12 @@ internal sealed partial class EditorView
             case DiagramState.Failed:
                 return Message($"< {Services.Text("Invalid Diagram Code")} >\n{diagram.Error}", diagram, isError: true);
             case DiagramState.NeedsConsent:
-                return Message($"{Services.Text("revive.loadPlantUml")}\n{Services.Diagrams.PlantUmlServer}\n\n{source}", diagram);
+                return Message(Palette.Page is not null ? source : $"{Services.Text("revive.loadPlantUml")}\n{Services.Diagrams.PlantUmlServer}\n\n{source}", diagram);
             case DiagramState.Loading when state.Diagram is null:
                 return Message(Services.Text("Loading..."), diagram);
         }
         var shown = state.Diagram!;
-        double scale = Math.Min(Palette.Zoom, width / shown.Size.Width), diagramWidth = shown.Size.Width * scale, diagramHeight = shown.Size.Height * scale;
+        double scale = Math.Min(Math.Min(Palette.Zoom, width / shown.Size.Width), (MaxObjectHeight - padding) / shown.Size.Height), diagramWidth = shown.Size.Width * scale, diagramHeight = shown.Size.Height * scale;
         return Layout(diagramHeight + padding, dc =>
         {
             dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, Snap((width - diagramWidth) / 2), Snap(padding / 2)));
@@ -168,7 +178,7 @@ internal sealed partial class EditorView
         {
             MaxTextWidth = width, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis,
         };
-        dc.DrawText(text, new Point(0, (height - text.Height) / 2));
+        if (Palette.Page is null) dc.DrawText(text, new Point(0, (height - text.Height) / 2));
     }
 
     /// <summary>A click on a preview that does not lead into its source.</summary>

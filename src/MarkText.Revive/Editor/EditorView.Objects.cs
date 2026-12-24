@@ -9,6 +9,9 @@ internal sealed class EditorServices
     public ImageStore Images { get; } = new();
     public DiagramStore Diagrams { get; } = new();
     public Func<string, string> Text { get; set; } = static key => key;
+
+    /// <summary>Misspelled ranges of a text, or null while they are not known yet. Null altogether turns the check off.</summary>
+    public Func<string, IReadOnlyList<(int Start, int Length)>?>? Misspellings { get; set; }
 }
 
 internal sealed partial class EditorView
@@ -94,18 +97,14 @@ internal sealed partial class EditorView
         if (run.Object == InlineObject.Image && ImageAttributes.Read(run.Node) is { } image)
         {
             var entry = Services.Images.Get(ImageStore.Resolve(image.Source, BaseFolder));
-            return new ImageVisual(Palette, entry, maxWidth, image.Width, image.Height, image.Alt, Services.Text("revive.loadImage"));
+            return new ImageVisual(Palette, entry, maxWidth, image.Width, image.Height, image.Alt, Services.Text("revive.loadImage"), MaxObjectHeight);
         }
         if (run.Object is InlineObject.Math or InlineObject.DisplayMath)
             return new FormulaVisual(Palette, run.Node!.Literal!, run.Object == InlineObject.DisplayMath, properties.FontRenderingEmSize, properties.ForegroundBrush, maxWidth, Services.Text("Invalid Mathematical Formula"));
         return null;
     }
 
-    // ---- Buttons over the text ---------------------------------------------------------------------------------
-
     private bool ClickOverlay(Point point) => UnitUnder(point) is { } placed && ClickPreview(placed, point);
-    private void UpdateOverlay(Point point) { }
-    private Cursor? OverlayCursor(Point point) => null;
 }
 
 /// <summary>What a picture says about itself, in Markdown or as an HTML tag.</summary>

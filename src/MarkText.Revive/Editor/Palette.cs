@@ -48,6 +48,9 @@ internal sealed class RunProperties(TextStyle style, Typeface typeface, double s
     public double Scale { get; } = pixelsPerDip;
 }
 
+/// <summary>Fonts and sizes of an export theme, as its style sheet has them.</summary>
+internal sealed record PageStyle(FontFamily Font, double FontSize, double LineHeight, double[] HeadingSizes, Rgba Heading, bool HasHeadingLines = false, bool HasLightSmallest = false);
+
 /// <summary>
 /// Fonts, colors and measures for one combination of theme, preferences and screen resolution. All of it is frozen and
 /// cached, so drawing allocates next to nothing. A change of any input creates a new palette.
@@ -60,8 +63,9 @@ internal sealed class Palette
     private readonly Dictionary<(Typeface, char), float> _advances = [];
     private readonly Dictionary<string, Rgba?> _htmlColors = [];
 
-    public Palette(Theme theme, Preferences preferences, double zoom, double pixelsPerDip)
+    public Palette(Theme theme, Preferences preferences, double zoom, double pixelsPerDip, PageStyle? page = null)
     {
+        Page = page;
         Theme = theme;
         PixelsPerDip = pixelsPerDip;
         Zoom = zoom;
@@ -79,8 +83,16 @@ internal sealed class Palette
         SourceLineNumbers = preferences.Is("sourceCodeLineNumbers");
         WrapCode = preferences.Is("wrapCodeBlocks");
         Direction = preferences.String("textDirection") == "rtl" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
+        if (page is not null)
+        {
+            (FontSize, LineHeight, CodeSize, BodyFont) = (page.FontSize, page.LineHeight, page.FontSize * 0.85, page.Font);
+            (Formatting, WrapCode, SmoothScrolling, ColumnWidth) = (TextFormattingMode.Ideal, true, false, 100_000);
+        }
         TypographyOf = Style(new TextRole(TextRoleKind.Body));
     }
+
+    /// <summary>Look of a printed page, which replaces fonts and sizes of the screen.</summary>
+    public PageStyle? Page { get; }
 
     public Theme Theme { get; }
     public double PixelsPerDip { get; }
@@ -139,6 +151,7 @@ internal sealed class Palette
         if (_styles.TryGetValue(role, out var style)) return style;
         var (family, size, weight, line, color) = role.Kind switch
         {
+            TextRoleKind.Heading when Page is not null => (BodyFont, FontSize * Page.HeadingSizes[role.Level - 1], role.Level == 6 && Page.HasLightSmallest ? FontWeights.Normal : FontWeights.SemiBold, Math.Min(LineHeight, 1.3), Page.Heading),
             TextRoleKind.Heading => (BodyFont, FontSize * s_headingSizes[role.Level - 1], FontWeights.Bold, 1.4, Theme.Heading(role.Level)),
             TextRoleKind.Quote => (BodyFont, FontSize, FontWeights.Normal, LineHeight, Theme["blockquoteTextColor"]),
             TextRoleKind.TableHeader => (BodyFont, FontSize, FontWeights.Bold, LineHeight, Theme["editorColor"]),

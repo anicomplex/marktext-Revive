@@ -279,11 +279,10 @@ internal sealed partial class EditorView
 
     private void UpdateHover(Point point)
     {
-        UpdateOverlay(point);
         bool control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var target = TargetAt(point);
         bool isLink = target?.Run.Style.HasFlag(InlineStyle.Link) == true;
-        Cursor = OverlayCursor(point) ?? (target?.Run.Object == InlineObject.Image || isLink && control ? Cursors.Hand : Cursors.IBeam);
+        Cursor = target?.Run.Object == InlineObject.Image || isLink && control ? Cursors.Hand : Cursors.IBeam;
         string? tip = isLink && target!.Run.Node!.Url is { Length: > 0 } url ? url : null;
         if (!Equals(ToolTip, tip)) ToolTip = tip;
     }

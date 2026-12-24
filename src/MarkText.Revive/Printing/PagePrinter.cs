@@ -1,0 +1,263 @@
+using System.Globalization;
+using System.Printing;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Documents;
+using System.Windows.Threading;
+using MarkText.Revive.Core.Export;
+using MarkText.Revive.Editor;
+
+namespace MarkText.Revive.Printing;
+
+/// <summary>Everything a document needs to become pages, taken from the editor at one moment.</summary>
+internal sealed record PrintJob(Rope Text, MarkdownOptions Syntax, EditorSettings Editor, Preferences Preferences, ExportSettings Settings, EditorServices Services, string Title, string? Folder, string Language);
+
+/// <summary>
+/// Lays out documents in pages with the drawing code of the editor. All of it happens on a thread of its own, so the
+/// editor stays usable while a book is being written.
+/// </summary>
+internal sealed partial class PagePrinter
+{
+    private const double UnitsPerMillimetre = 96 / 25.4, HeaderGap = 16;
+    private readonly PrintJob _job;
+    private readonly EditorView _view;
+    private readonly Size _page;
+    private readonly Rect _area;
+    private readonly double _top, _bottom;
+    private readonly Palette _palette;
+
+    [GeneratedRegex(@"^ {0,3}\[TOC\] *$", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex TocLine();
+
+    private PagePrinter(PrintJob job)
+    {
+        _job = job;
+        var settings = job.Settings;
+        var (width, height) = settings.PageInMillimetres;
+        _page = new Size(width * UnitsPerMillimetre, height * UnitsPerMillimetre);
+        double Margin(double millimetres, double most) => Math.Clamp(millimetres * UnitsPerMillimetre, 0, most * 0.45);
+        double left = Margin(settings.PageMarginLeft, _page.Width), top = Margin(settings.PageMarginTop, _page.Height);
+        _area = new Rect(left, top, _page.Width - left - Margin(settings.PageMarginRight, _page.Width), _page.Height - top - Margin(settings.PageMarginBottom, _page.Height));
+        // The clean theme of the editor is what the pages of the original look like. Only fonts and lines differ.
+        _palette = new Palette(Theme.Get("light"), job.Preferences, 1, 4, StyleOf(settings));
+        double cell = CellSize * 1.5;
+        _top = settings.HeaderType != 0 ? cell + HeaderGap : 0;
+        _bottom = settings.FooterType != 0 ? cell + HeaderGap : 0;
+        var session = new EditorSession(new MarkdownDocument(new TextDocument(Rope.From(Compose(job))), job.Syntax) { SynchronousBudget = int.MaxValue }, job.Editor) { IsReadOnly = true };
+        var services = new EditorServices { Text = key => key == "revive.loadImage" ? "" : job.Services.Text(key) };
+        services.Images.Adopt(job.Services.Images);
+        services.Diagrams.Adopt(job.Services.Diagrams);
+        _view = new EditorView(session, _palette) { Services = services, BaseFolder = job.Folder, MaxObjectHeight = _area.Height - _top - _bottom - 40 };
+        _view.SetPageWidth(Math.Floor(_area.Width));
+    }
+
+    private double CellSize => _job.Settings.HeaderFooterCustomize ? Math.Clamp(_job.Settings.HeaderFooterFontSize, 6, 40) : 12;
+
+    private static PageStyle StyleOf(ExportSettings settings)
+    {
+        var dark = new Rgba(0x28, 0x28, 0x28);
+        var style = settings.Theme switch
+        {
+            "academic" => new PageStyle(Fonts.Family("Georgia, Palatino Linotype, Times New Roman", "Open Sans", isCode: false), 16, 1.3, [1.8, 1.6, 1.4, 1.2, 1.2, 1], dark),
+            "liber" => new PageStyle(Fonts.Family("Source Sans Pro, Segoe UI", "Open Sans", isCode: false), 16, 1.3, [1.8, 1.6, 1.4, 1.2, 1.2, 1], dark, HasLightSmallest: true),
+            _ => new PageStyle(Fonts.Family("Segoe UI", "Open Sans", isCode: false), 16, 1.5, [2, 1.5, 1.25, 1, 0.875, 0.85], new Rgba(0x1f, 0x23, 0x28), HasHeadingLines: true),
+        };
+        if (!settings.FontSettingsOverwrite) return style;
+        if (settings.FontFamily is not ("Default" or "")) style = style with { Font = Fonts.Family(settings.FontFamily, "Open Sans", isCode: false) };
+        return style with { FontSize = Math.Clamp(settings.FontSize, 6, 72), LineHeight = Math.Clamp(settings.LineHeight, 1, 3) };
+    }
+
+    // ---- Text --------------------------------------------------------------------------------------------------
+
+    /// <summary>The document with what only exists on paper: numbers of headings and the table of contents.</summary>
+    private static string Compose(PrintJob job)
+    {
+        string text = job.Text.ToString();
+        var settings = job.Settings;
+        var blocks = BlockParser.ParseAll(job.Text, job.Syntax);
+        var edits = new List<(int Start, int End, string Text)>();
+        if (settings.AutoNumberingHeadings)
+        {
+            int[] counters = new int[7];
+            int at = 0;
+            foreach (var top in blocks)
+            {
+                foreach (var block in top.Children)
+                {
+                    if (block.Kind != BlockKind.Heading || block.Lines.Count == 0) continue;
+                    Array.Clear(counters, block.Level + 1, 6 - block.Level);
+                    if (block.Level == 1) continue;
+                    counters[block.Level]++;
+                    string number = string.Join('.', counters.Skip(2).Take(block.Level - 1));
+                    edits.Add((at + block.Lines[0].Start, at + block.Lines[0].Start, number + ". "));
+                }
+                at += top.Length;
+            }
+        }
+        if (!settings.ShowFrontMatter && blocks.Count > 0 && blocks[0].Children is [{ Kind: BlockKind.FrontMatter } matter]) edits.Insert(0, (0, matter.End, ""));
+        var toc = TocLine().Match(text);
+        if (toc.Success && !text.AsSpan(0, toc.Index).TrimEnd(' ').EndsWith("```\n", StringComparison.Ordinal))
+        {
+            var lines = new StringBuilder($"**{(settings.TocTitle.Length > 0 ? settings.TocTitle : "Table of Contents")}**\n\n");
+            var headings = MarkdownDocument.Outline(job.Text, blocks, job.Syntax).FindAll(h => settings.TocIncludeTopHeading || h.Level > 1);
+            int least = headings.Count == 0 ? 1 : headings.Min(static h => h.Level);
+            foreach (var heading in headings) lines.Append(' ', 2 * (heading.Level - least)).Append("- [").Append(heading.Text.Replace("[", "\\[", StringComparison.Ordinal).Replace("]", "\\]", StringComparison.Ordinal)).Append("](#").Append(heading.Slug).Append(")\n");
+            edits.Add((toc.Index, toc.Index + toc.Length, lines.ToString().TrimEnd('\n')));
+        }
+        edits.Sort(static (a, b) => a.Start.CompareTo(b.Start));
+        for (int i = edits.Count - 1; i >= 0; i--) text = string.Concat(text.AsSpan(0, edits[i].Start), edits[i].Text, text.AsSpan(edits[i].End));
+        return text;
+    }
+
+    // ---- Pages -------------------------------------------------------------------------------------------------
+
+    private async Task WaitForObjectsAsync()
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // A picture that takes longer than this is left out rather than holding up everything else.
+        while (!_view.PrepareObjects() && watch.Elapsed < TimeSpan.FromSeconds(40)) await Task.Delay(50);
+    }
+
+    private DrawingGroup Draw(List<EditorView.PagePart> parts)
+    {
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            var settings = _job.Settings;
+            if (settings.HeaderType != 0) DrawCells(dc, settings.HeaderType, settings.HeaderTextLeft, settings.HeaderTextCenter, settings.HeaderTextRight, _area.Top, isHeader: true);
+            if (settings.FooterType != 0) DrawCells(dc, settings.FooterType, settings.FooterTextLeft, settings.FooterTextCenter, settings.FooterTextRight, _area.Bottom - CellSize * 1.5, isHeader: false);
+            dc.PushTransform(new TranslateTransform(_area.Left, _area.Top + _top));
+            foreach (var part in parts) _view.DrawPart(dc, part);
+            dc.Pop();
+        }
+        return drawing;
+    }
+
+    private void DrawCells(DrawingContext dc, int type, string left, string center, string right, double y, bool isHeader)
+    {
+        if (type == 1) (left, right) = ("", "");
+        Cell(left, TextAlignment.Left);
+        Cell(center, TextAlignment.Center);
+        Cell(right, TextAlignment.Right);
+        // The two serious themes draw a line even when nobody asked for one.
+        if (!(_job.Settings.HeaderFooterCustomize ? _job.Settings.HeaderFooterStyled : _job.Settings.Theme != "default")) return;
+        double at = isHeader ? y + CellSize * 1.5 + 2 : y - 2;
+        dc.DrawRectangle(_palette.Brush(new Rgba(0x1c, 0x1c, 0x1c)), null, new Rect(_area.Left, at, _area.Width, 0.8));
+
+        void Cell(string text, TextAlignment alignment)
+        {
+            if (text.Length == 0) return;
+            var formatted = new FormattedText(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(_palette.BodyFont, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), CellSize, _palette.Brush("editorColor"), null, TextFormattingMode.Ideal, 4)
+            {
+                MaxTextWidth = _area.Width, MaxLineCount = 1, TextAlignment = alignment, Trimming = TextTrimming.CharacterEllipsis,
+            };
+            dc.DrawText(formatted, new Point(_area.Left, y));
+        }
+    }
+
+    private double PageHeight => _area.Height - _top - _bottom;
+
+    private async Task WritePdfAsync(string path, IProgress<double>? progress, CancellationToken cancellation)
+    {
+        await WaitForObjectsAsync();
+        // An interrupted export must not leave half of a file, or destroy the one that was there.
+        string temporary = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16))
+            {
+                var writer = new PdfWriter(stream);
+                var outline = _view.Session.Markdown.Outline();
+                var headings = new List<(string, int, int, double)>();
+                var anchors = new Dictionary<string, (int, double)>();
+                int page = 0, next = 0, length = Math.Max(1, _view.Session.Text.Length);
+                foreach (var parts in _view.Pages(PageHeight))
+                {
+                    cancellation.ThrowIfCancellationRequested();
+                    writer.AddPage(_page, Draw(parts), parts.SelectMany(_view.LinksOf).Where(static l => IsLink(l.Url)).Select(l => new PageLink(Rect.Offset(l.Bounds, _area.Left, _area.Top + _top), l.Url)));
+                    foreach (var part in parts)
+                    {
+                        int end = part.Unit.Origin + part.Unit.Unit.End;
+                        for (; next < outline.Count && outline[next].Offset <= end && part.From == 0; next++)
+                        {
+                            double y = _area.Top + _top + part.Y;
+                            headings.Add((outline[next].Text, outline[next].Level, page, y));
+                            anchors.TryAdd(outline[next].Slug.ToLowerInvariant(), (page, y));
+                        }
+                    }
+                    if (parts.Count > 0) progress?.Report((double)(parts[^1].Unit.Origin + parts[^1].Unit.Unit.End) / length);
+                    _view.Release(parts);
+                    page++;
+                }
+                if (page == 0) writer.AddPage(_page, new DrawingGroup(), []);
+                writer.Finish(_job.Title, _job.Language, headings, anchors, _page.Height);
+            }
+            File.Move(temporary, path, overwrite: true);
+        }
+        catch
+        {
+            File.Delete(temporary);
+            throw;
+        }
+
+        static bool IsLink(string url) => url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto";
+    }
+
+    // ---- Threads -----------------------------------------------------------------------------------------------
+
+    private static Task RunAsync(Func<Task> work)
+    {
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var thread = new Thread(() =>
+        {
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
+            Dispatcher.CurrentDispatcher.BeginInvoke(async () =>
+            {
+                try
+                {
+                    await work();
+                    done.SetResult();
+                }
+                catch (OperationCanceledException) { done.SetCanceled(); }
+                catch (Exception e) { done.SetException(e); }
+                Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
+            });
+            Dispatcher.Run();
+        }) { IsBackground = true, Name = "Pages", Priority = ThreadPriority.BelowNormal };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        return done.Task;
+    }
+
+    public static Task ExportPdfAsync(PrintJob job, string path, IProgress<double>? progress = null, CancellationToken cancellation = default) =>
+        RunAsync(() => new PagePrinter(job).WritePdfAsync(path, progress, cancellation));
+
+    public static Task PrintAsync(PrintJob job, string queueName, string ticket) => RunAsync(async () =>
+    {
+        var printer = new PagePrinter(job);
+        await printer.WaitForObjectsAsync();
+        using var server = new LocalPrintServer();
+        using var queue = Find(server, queueName);
+        using var stream = new MemoryStream(Encoding.UTF8.GetBytes(ticket));
+        PrintQueue.CreateXpsDocumentWriter(queue).Write(new Paginator(printer), new PrintTicket(stream));
+    });
+
+    private static PrintQueue Find(LocalPrintServer server, string name) =>
+        server.GetPrintQueues([EnumeratedPrintQueueTypes.Local, EnumeratedPrintQueueTypes.Connections]).FirstOrDefault(q => q.FullName == name) ?? server.GetPrintQueue(name);
+
+    private sealed class Paginator(PagePrinter printer) : DocumentPaginator
+    {
+        private readonly List<List<EditorView.PagePart>> _parts = [.. printer._view.Pages(printer.PageHeight)];
+
+        public override bool IsPageCountValid => true;
+        public override int PageCount => _parts.Count;
+        public override Size PageSize { get => printer._page; set { } }
+        public override IDocumentPaginatorSource Source => null!;
+
+        public override DocumentPage GetPage(int pageNumber)
+        {
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen()) dc.DrawDrawing(printer.Draw(_parts[pageNumber]));
+            return new DocumentPage(visual, printer._page, new Rect(printer._page), printer._area);
+        }
+    }
+}

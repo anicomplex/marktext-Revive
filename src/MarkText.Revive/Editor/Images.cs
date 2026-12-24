@@ -72,6 +72,13 @@ internal sealed class ImageStore
         _entries.TryRemove(address, out _);
     }
 
+    /// <summary>Allows what another store was allowed to load.</summary>
+    public void Adopt(ImageStore other)
+    {
+        LoadsRemote = other.LoadsRemote;
+        _allowed.UnionWith(other._allowed);
+    }
+
     /// <summary>Forgets everything, so changed files are read again.</summary>
     public void Clear() => _entries.Clear();
 
@@ -152,7 +159,7 @@ internal sealed class ImageVisual : InlineVisual
     private readonly Palette _palette;
     private readonly FormattedText? _label;
 
-    public ImageVisual(Palette palette, ImageEntry entry, double maxWidth, double? width, double? height, string alt, string blockedText)
+    public ImageVisual(Palette palette, ImageEntry entry, double maxWidth, double? width, double? height, string alt, string blockedText, double maxHeight = double.PositiveInfinity)
     {
         _palette = palette;
         Entry = entry;
@@ -165,6 +172,7 @@ internal sealed class ImageVisual : InlineVisual
             else if (height is { } onlyHeight) (w, h) = (w * onlyHeight / Math.Max(1, h), onlyHeight);
             (w, h) = (w * zoom, h * zoom);
             if (w > maxWidth) (w, h) = (maxWidth, h * maxWidth / w);
+            if (h > maxHeight) (w, h) = (w * maxHeight / h, maxHeight);
             Width = Math.Max(1, Math.Round(w));
             Height = Math.Max(1, Math.Round(h));
             return;

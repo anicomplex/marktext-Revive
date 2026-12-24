@@ -96,7 +96,7 @@ internal sealed class TextFlow : IDisposable
             bool boxed = IsBoxed(run);
             if (boxed && !IsBoxed(Neighbour(i, -1))) Space(run.DisplayStart);
             var role = Role.Kind is TextRoleKind.Code or TextRoleKind.Source && run.Color is not null ? Role with { Token = run.Color } : Role;
-            var properties = palette.Run(role, run.Style, role.Token is null ? run.Color : null);
+            var properties = palette.Run(role, run.Style, role.Token is null ? InlineColor.Unpack(run.Color).Text : null);
             if (run.Object != InlineObject.None)
             {
                 Compositions(run.DisplayStart, properties);
@@ -328,7 +328,8 @@ internal sealed class TextFlow : IDisposable
         foreach (var run in Projection.Runs)
         {
             const InlineStyle Boxed = InlineStyle.Code | InlineStyle.Keyboard, Marked = InlineStyle.Highlight | InlineStyle.Addition | InlineStyle.Deletion;
-            if ((run.Style & (Boxed | Marked)) == 0 || run.DisplayLength == 0) continue;
+            string? background = Role.Kind is TextRoleKind.Code or TextRoleKind.Source ? null : InlineColor.Unpack(run.Color).Background;
+            if ((run.Style & (Boxed | Marked)) == 0 && background is null || run.DisplayLength == 0) continue;
             bool boxed = IsBoxed(run);
             int from = ToVisual(run.DisplayStart), to = ToVisual(run.DisplayEnd);
             if (boxed)
@@ -337,8 +338,9 @@ internal sealed class TextFlow : IDisposable
                 if (_insertions.Exists(i => i.Display == run.DisplayStart && i.Kind == InsertionKind.Space)) from = ToVisual(run.DisplayStart);
                 if (_insertions.Exists(i => i.Display == run.DisplayEnd && i.Kind == InsertionKind.Space)) to++;
             }
-            var brush = boxed ? palette.Brush("codeBgColor") : run.Style.HasFlag(InlineStyle.Highlight) ? palette.Brush(new Rgba(255, 212, 0, 90))
+            var brush = boxed ? palette.Brush("codeBgColor") : background is not null ? palette.CssBrush(background) : run.Style.HasFlag(InlineStyle.Highlight) ? palette.Brush(new Rgba(255, 212, 0, 90))
                 : palette.Brush(run.Style.HasFlag(InlineStyle.Addition) ? new Rgba(46, 160, 67, 50) : new Rgba(248, 81, 73, 40));
+            if (brush is null) continue;
             double inset = Style.Size * 0.2;
             foreach (var bounds in VisualRange(from, to, extendNewlines: false))
             {
@@ -466,6 +468,13 @@ internal sealed class TextFlow : IDisposable
 
     /// <summary>Rectangles that cover a range of source indexes.</summary>
     public IEnumerable<Rect> Range(int start, int end, bool extendNewlines) => VisualRange(ToVisual(Projection.ToDisplay(start)), ToVisual(Projection.ToDisplay(end)), extendNewlines);
+
+    /// <summary>Bounds of a range of the text that is shown, whatever source it stands for.</summary>
+    public IEnumerable<Rect> DisplayRange(int start, int end) => VisualRange(ToVisual(start), ToVisual(end), false);
+
+    /// <summary>What the spelling checker gets to see, and what it found.</summary>
+    public string? SpellText { get; set; }
+    public IReadOnlyList<(int Start, int Length)>? Misspelled { get; set; }
 
     private IEnumerable<Rect> VisualRange(int from, int to, bool extendNewlines)
     {
