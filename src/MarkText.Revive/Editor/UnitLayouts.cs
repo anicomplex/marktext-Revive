@@ -338,12 +338,25 @@ internal sealed class DrawnLayout : UnitLayout
 
     /// <summary>What was rendered, compared to notice a finished picture or diagram.</summary>
     public object? Content { get; init; }
-    public Func<Point, (ProjectionRun, Rect, int, TextFlow)?>? HitRun { get; init; }
 
     public override void Draw(DrawingContext dc) => _draw(dc);
     public override Rect Caret(Place place) => new(0, 0, 0, Math.Min(Height, 24));
     public override Place HitTest(Point point) => new(_offset);
     public override IEnumerable<Rect> Range(int start, int end, bool extendNewlines) => start <= _offset && end > _offset ? [new Rect(0, 0, Width, Height)] : [];
     public override (int Start, int End) LineRange(Place place) => (_offset, _offset);
-    public override (ProjectionRun Run, Rect Bounds, int Offset, TextFlow Flow)? RunAt(Point point) => HitRun?.Invoke(point);
+    public override IEnumerable<(TextFlow Flow, Point Origin)> Flows => Content is Preview preview ? preview.Flows : [];
+
+    public override (ProjectionRun Run, Rect Bounds, int Offset, TextFlow Flow)? RunAt(Point point)
+    {
+        foreach (var (flow, origin) in Flows)
+            if (flow.RunAtPoint(new Point(point.X - origin.X, point.Y - origin.Y)) is { } run)
+                return (run, Rect.Offset(flow.Range(run.Start, run.End, false).FirstOrDefault(), origin.X, origin.Y), _offset, flow);
+        return null;
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        (Content as IDisposable)?.Dispose();
+    }
 }

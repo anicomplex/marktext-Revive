@@ -155,20 +155,21 @@ internal static class EditorTests
         Check.That(bench.View.CaretBounds(bench.Session.Caret) is not null, "caret is off screen");
     }
 
+    /// <summary>Renders every Markdown file of the picture folder, to look at.</summary>
     [UiTest]
-    private static void PicturesOfTheEditor()
+    private static void Pictures()
     {
         if (Program.ShotFolder is not { } folder) return;
-        string text = File.Exists(Path.Combine(folder, "demo.md")) ? File.ReadAllText(Path.Combine(folder, "demo.md")) : Sample;
-        foreach (string theme in (string[])["light", "one-dark"])
-        {
-            using var bench = new Bench(TextFileText(text), p => p.Set("theme", theme), 1000, 1400);
-            bench.View.BaseFolder = folder;
-            bench.MoveTo("bold", 0);
-            bench.Settle();
-            Thread.Sleep(300);
-            bench.Shot("demo-" + theme);
-        }
+        foreach (string file in Directory.GetFiles(folder, "*.md"))
+            foreach (string theme in (string[])["light", "one-dark"])
+            {
+                using var bench = new Bench(TextFileText(File.ReadAllText(file)), p => p.Set("theme", theme), 1000, 1500);
+                bench.View.BaseFolder = folder;
+                bench.Settle();
+                Thread.Sleep(400);
+                bench.Settle();
+                bench.Shot(Path.GetFileNameWithoutExtension(file) + "-" + theme);
+            }
     }
 
     private static string TextFileText(string text) => text.Replace("\r\n", "\n", StringComparison.Ordinal);

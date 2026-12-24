@@ -96,6 +96,8 @@ internal sealed class ImageStore
         Loaded?.Invoke(entry);
     }
 
+    public static async Task<string> DownloadTextAsync(string address) => await s_http.Value.GetStringAsync(address);
+
     private static async Task<byte[]> ReadAsync(string address)
     {
         if (IsRemote(address)) return await s_http.Value.GetByteArrayAsync(address);

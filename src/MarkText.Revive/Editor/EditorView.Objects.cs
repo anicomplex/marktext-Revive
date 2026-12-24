@@ -1,4 +1,5 @@
 using System.Globalization;
+using MarkText.Revive.Core.Html;
 
 namespace MarkText.Revive.Editor;
 
@@ -6,6 +7,7 @@ namespace MarkText.Revive.Editor;
 internal sealed class EditorServices
 {
     public ImageStore Images { get; } = new();
+    public DiagramStore Diagrams { get; } = new();
     public Func<string, string> Text { get; set; } = static key => key;
 }
 
@@ -17,7 +19,7 @@ internal sealed partial class EditorView
         init
         {
             field = value;
-            WeakEventManager.Subscribe(value.Images, this);
+            Subscribe(value, this);
         }
     }
 
@@ -33,19 +35,23 @@ internal sealed partial class EditorView
         }
     }
 
-    private static class WeakEventManager
+    /// <summary>The stores outlive their editors, so they must not keep them alive.</summary>
+    private static void Subscribe(EditorServices services, EditorView view)
     {
-        /// <summary>The store outlives its editors, so it must not keep them alive.</summary>
-        public static void Subscribe(ImageStore images, EditorView view)
-        {
-            var reference = new WeakReference<EditorView>(view);
-            images.Loaded += Handler;
+        var reference = new WeakReference<EditorView>(view);
+        services.Images.Loaded += OnImage;
+        services.Diagrams.Loaded += OnDiagram;
 
-            void Handler(ImageEntry entry)
-            {
-                if (reference.TryGetTarget(out var target)) target.OnImageLoaded(entry);
-                else images.Loaded -= Handler;
-            }
+        void OnImage(ImageEntry entry)
+        {
+            if (reference.TryGetTarget(out var target)) target.OnImageLoaded(entry);
+            else services.Images.Loaded -= OnImage;
+        }
+
+        void OnDiagram(DiagramEntry entry)
+        {
+            if (reference.TryGetTarget(out var target)) target.OnDiagramLoaded(entry);
+            else services.Diagrams.Loaded -= OnDiagram;
         }
     }
 
@@ -73,7 +79,7 @@ internal sealed partial class EditorView
 
     private bool UnblockImage(ProjectionRun run)
     {
-        if (run.Node?.Url is not { } url) return false;
+        if (ImageAttributes.Read(run.Node)?.Source is not { } url) return false;
         string address = ImageStore.Resolve(url, BaseFolder);
         if (Services.Images.Get(address).State != ImageState.Blocked) return false;
         Services.Images.Allow(address);
@@ -85,35 +91,54 @@ internal sealed partial class EditorView
 
     private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth)
     {
-        if (run.Object == InlineObject.Image && run.Node is { } node)
+        if (run.Object == InlineObject.Image && ImageAttributes.Read(run.Node) is { } image)
         {
-            var entry = Services.Images.Get(ImageStore.Resolve(node.Url ?? string.Empty, BaseFolder));
-            var (width, height) = ImageAttributes.SizeOf(node);
-            return new ImageVisual(Palette, entry, maxWidth, width, height, ImageAttributes.AltOf(node), Services.Text("revive.loadImage"));
+            var entry = Services.Images.Get(ImageStore.Resolve(image.Source, BaseFolder));
+            return new ImageVisual(Palette, entry, maxWidth, image.Width, image.Height, image.Alt, Services.Text("revive.loadImage"));
         }
+        if (run.Object is InlineObject.Math or InlineObject.DisplayMath)
+            return new FormulaVisual(Palette, run.Node!.Literal!, run.Object == InlineObject.DisplayMath, properties.FontRenderingEmSize, properties.ForegroundBrush, maxWidth, Services.Text("Invalid Mathematical Formula"));
         return null;
-    }
-
-    // ---- Previews ----------------------------------------------------------------------------------------------
-
-    private bool IsPreviewCurrent(DrawnLayout layout, LeafState state, Block leaf, int origin) => true;
-
-    private UnitLayout CreatePreview(LeafState state, EditorUnit unit, int origin, double width, TextRole role)
-    {
-        string source = Session.Markdown.TextOf(origin, unit.Leaf.Lines);
-        var label = new FormattedText(source, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Palette.Style(new TextRole(TextRoleKind.Code)).Typeface, Palette.CodeSize, Palette.Brush("editorColor"), null, Palette.Formatting, Palette.PixelsPerDip);
-        return new DrawnLayout(label.Height + 20, unit.Start, dc => dc.DrawText(label, new Point(10, 10))) { Version = _version, Width = width, BuiltStart = unit.Start, Role = role };
     }
 
     // ---- Buttons over the text ---------------------------------------------------------------------------------
 
-    private bool ClickOverlay(Point point) => false;
+    private bool ClickOverlay(Point point) => UnitUnder(point) is { } placed && ClickPreview(placed, point);
     private void UpdateOverlay(Point point) { }
     private Cursor? OverlayCursor(Point point) => null;
 }
 
-internal static class ImageAttributes
+/// <summary>What a picture says about itself, in Markdown or as an HTML tag.</summary>
+internal sealed record ImageAttributes(string Source, string Alt, double? Width, double? Height)
 {
-    public static (double? Width, double? Height) SizeOf(InlineNode node) => (null, null);
-    public static string AltOf(InlineNode node) => string.Empty;
+    public static ImageAttributes? Read(InlineNode? node)
+    {
+        if (node is null) return null;
+        if (node.Kind != InlineKind.Html) return new ImageAttributes(node.Url ?? string.Empty, node.Children.Length == 0 ? string.Empty : string.Concat(node.Children.Select(static c => c.Literal)), null, null);
+        if (HtmlTag.Parse(node.Literal) is not { } tag || tag["src"] is not { } source) return null;
+        return new ImageAttributes(source, tag["alt"] ?? string.Empty, Pixels(tag["width"]), Pixels(tag["height"]));
+    }
+
+    private static double? Pixels(string? value)
+    {
+        if (value is null) return null;
+        string number = value.Trim();
+        if (number.EndsWith("px", StringComparison.OrdinalIgnoreCase)) number = number[..^2];
+        return double.TryParse(number, CultureInfo.InvariantCulture, out double pixels) && pixels is > 0 and < 20000 ? pixels : null;
+    }
+
+    public static string ToTag(string source, HtmlNode node)
+    {
+        var tag = new System.Text.StringBuilder("<img");
+        Add("src", source);
+        Add("alt", node["alt"]);
+        Add("width", node["width"] ?? node.Style("width"));
+        Add("height", node["height"] ?? node.Style("height"));
+        return tag.Append('>').ToString();
+
+        void Add(string name, string? value)
+        {
+            if (value is not null) tag.Append(' ').Append(name).Append("=\"").Append(HtmlRenderer.Escape(value)).Append('"');
+        }
+    }
 }

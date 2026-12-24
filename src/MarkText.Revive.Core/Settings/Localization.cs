@@ -1,11 +1,12 @@
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using MarkText.Revive.Core.Markdown;
 
 namespace MarkText.Revive.Core.Settings;
 
 /// <summary>Texts of the user interface, from the translation files of the original application.</summary>
-public sealed class Localization
+public sealed partial class Localization
 {
     /// <summary>Language codes with their own names.</summary>
     public static readonly (string Code, string Name)[] Languages =
@@ -38,6 +39,9 @@ public sealed class Localization
     {
         var texts = new Dictionary<string, string>();
         using (var stream = InlineText.Resource($"locale.{language}.json")) Flatten(JsonDocument.Parse(stream).RootElement, string.Empty, texts);
+        using (var reader = new StreamReader(InlineText.Resource($"editor.{language}.ts")))
+            while (reader.ReadLine() is { } line)
+                if (EditorText().Match(line) is { Success: true } match) texts.TryAdd(match.Groups[2].Value, Clean(match.Groups[4].Value.Replace(@"\'", "'", StringComparison.Ordinal)));
         using (var stream = InlineText.Resource("locale-revive.json"))
         {
             var root = JsonDocument.Parse(stream).RootElement;
@@ -45,6 +49,10 @@ public sealed class Localization
         }
         return texts;
     }
+
+    /// <summary>Entries of the language files of the editor component, whose keys are the English texts.</summary>
+    [GeneratedRegex("""^\s+(['"])(.+?)\1:\s*(['"])(.*)\3,?\s*$""")]
+    private static partial Regex EditorText();
 
     private static void Flatten(JsonElement element, string prefix, Dictionary<string, string> into)
     {

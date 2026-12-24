@@ -121,9 +121,17 @@ internal sealed partial class EditorView
             if (target.Run.Object == InlineObject.Image)
             {
                 if (UnblockImage(target.Run)) return;
-                Session.Select(target.Start, target.End);
-                ImageClicked?.Invoke(target);
-                return;
+                if (control && target.Run.Node is { Kind: InlineKind.Html, Url: { Length: > 0 } around })
+                {
+                    LinkOpened?.Invoke(around);
+                    return;
+                }
+                if (target.End > target.Start)
+                {
+                    Session.Select(target.Start, target.End);
+                    ImageClicked?.Invoke(target);
+                    return;
+                }
             }
             if (control && target.Run.Node?.Url is { Length: > 0 } url && target.Run.Style.HasFlag(InlineStyle.Link))
             {
@@ -240,6 +248,7 @@ internal sealed partial class EditorView
     {
         if (UnitUnder(point) is not { } placed || placed.Layout.RunAt(ToUnit(placed, point)) is not { } hit || hit.Run.Node is null) return null;
         int start = placed.ToDocument(hit.Offset);
+        if (placed.Unit.Kind == UnitKind.Preview) return new EditorTarget(hit.Run, start, start, Rect.Offset(hit.Bounds, ColumnLeft + IndentOf(placed.Unit).Left, placed.Y));
         return new EditorTarget(hit.Run, start, start + hit.Run.Length, Rect.Offset(hit.Bounds, ColumnLeft + IndentOf(placed.Unit).Left, placed.Y));
     }
 

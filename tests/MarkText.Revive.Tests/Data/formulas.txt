@@ -1,0 +1,80 @@
+a^2+b^2=c^2
+\frac{a}{b}+\dfrac{1}{2}+\tfrac{1}{2}
+\sqrt[3]{x}+\sqrt{y}
+\sum_{i=1}^{n} i = \frac{n(n+1)}{2}
+\int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
+\oint \iint \iiint \prod \coprod \bigcup \bigcap \bigoplus \bigotimes
+\lim_{x \to 0} \frac{\sin x}{x} = 1
+\begin{matrix} a & b \\ c & d \end{matrix}
+\begin{pmatrix} a & b \\ c & d \end{pmatrix}
+\begin{bmatrix} 1 & 0 \\ 0 & 1 \end{bmatrix}
+\begin{vmatrix} a & b \\ c & d \end{vmatrix}
+\begin{Bmatrix} a & b \\ c & d \end{Bmatrix}
+\begin{cases} x & x>0 \\ -x & \text{otherwise} \end{cases}
+\begin{aligned} a &= b \\ c &= d \end{aligned}
+\begin{align} a &= b \\ c &= d \end{align}
+\begin{align*} a &= b \\ c &= d \end{align*}
+\begin{equation} a = b \end{equation}
+\begin{gather} a = b \\ c \end{gather}
+\begin{gathered} a = b \\ c \end{gathered}
+\begin{split} a &= b \\ c &= d \end{split}
+\begin{array}{c|c} a & b \\ \hline c & d \end{array}
+\begin{array}{lcr} a & b & c\\ c & d & e\end{array}
+\left( \frac{a}{b} \right) \left[ x \right] \left\{ y \right\} \left| z \right|
+\left. \frac{df}{dx} \right|_{x=0}
+\bigl( \Bigl( \biggl( \Biggl( x \Biggr) \biggr) \Bigr) \bigr)
+\alpha\beta\gamma\delta\epsilon\varepsilon\zeta\eta\theta\vartheta\iota\kappa\lambda\mu\nu\xi\pi\varpi\rho\varrho\sigma\varsigma\tau\upsilon\phi\varphi\chi\psi\omega
+\Gamma\Delta\Theta\Lambda\Xi\Pi\Sigma\Upsilon\Phi\Psi\Omega
+\mathbb{R} \mathcal{L} \mathfrak{g} \mathrm{d} \mathbf{x} \mathsf{x} \mathtt{x} \mathit{x} \mathscr{L}
+\boldsymbol{\alpha} \bm{x} \pmb{x}
+\hat{x}\bar{x}\tilde{x}\vec{x}\dot{x}\ddot{x}\widehat{xyz}\widetilde{xyz}\overline{AB}\underline{AB}
+\overrightarrow{AB}\overleftarrow{AB}
+\overbrace{a+b}^{n} \underbrace{a+b}_{n}
+\le\ge\neq\ne\leq\geq\approx\equiv\sim\simeq\cong\propto\ll\gg
+\in\notin\ni\subset\supset\subseteq\supseteq\cup\cap\setminus\emptyset\varnothing
+\forall\exists\nexists\neg\land\lor\wedge\vee\Rightarrow\Leftrightarrow\iff\implies
+\to\rightarrow\leftarrow\leftrightarrow\mapsto\longrightarrow\longmapsto\uparrow\downarrow\hookrightarrow
+\xrightarrow{f} \xleftarrow[a]{b}
+\cdot\times\div\pm\mp\ast\star\circ\bullet\oplus\otimes\odot
+\cdots\ldots\vdots\ddots\dots
+\infty\partial\nabla\hbar\ell\Re\Im\aleph\wp\angle\triangle\square
+a\quad b\qquad c\,d\;e\:f\!g\ h
+\text{if } x > 0 \text{ then 中文}
+\textbf{bold} \textit{it} \textrm{rm} \textsf{sf} \texttt{tt}
+\operatorname{argmax}_x f(x)
+\operatorname*{arg\,max}_{x} f(x)
+\sin\cos\tan\log\ln\exp\min\max\sup\inf\det\dim\ker\gcd\arg\deg\hom\Pr\limsup\liminf
+\binom{n}{k} \dbinom{n}{k} \tbinom{n}{k} {n \choose k}
+x \mod y \pmod{n} \bmod
+\color{red}{x} \textcolor{blue}{y} \colorbox{yellow}{z}
+\boxed{E=mc^2}
+\cancel{x} \not= \not\in
+\langle x | y \rangle \lfloor x \rfloor \lceil x \rceil \| x \| \lvert x \rvert \lVert x \rVert
+\stackrel{def}{=} \overset{a}{=} \underset{b}{=}
+\substack{a\\b}
+\sum\limits_{i=1}^n \int\nolimits_0^1
+f'(x) f''(x) x^{\prime}
+\displaystyle\sum_{i} \textstyle x \scriptstyle y
+\mathbf{A}^{\mathsf{T}} \mathrm{tr}(A)
+\tag{1} x = y
+\ce{H2O}
+\smash{x} \phantom{x} \hphantom{y} \vphantom{z}
+\mathop{x} \mathbin{+} \mathrel{=}
+\rm x \bf y
+\prescript{a}{b}{X}
+\begin{Vmatrix} a & b \end{Vmatrix}
+\begin{smallmatrix} a & b \\ c & d \end{smallmatrix}
+\iff \therefore \because \dagger \ddagger \perp \parallel \mid \nmid
+\lesssim\gtrsim\preceq\succeq\prec\succ\doteq\models\vdash\dashv
+\overline{\overline{x}} \grave{a} \acute{a} \check{a} \breve{a} \mathring{a}
+\# \$ \% \& \_ \{ \}
+x = \frac{-b \pm \sqrt{b^2-4ac}}{2a}
+\begin{alignat}{2} a &= b &\quad c &= d \end{alignat}
+\ce{2H2 + O2 ->[\Delta][cat] 2H2O} \ce{^{227}_{90}Th+} \ce{Zn^2+ <=> Zn(OH)2 v}
+\pu{123.45e-3 kJ mol^-1}
+\newcommand{\R}{\mathbb{R}} \newcommand{\norm}[1]{\lVert #1 \rVert} \norm{x} \in \R
+\def\foo#1{#1^2} \foo{x}
+\rule{1em}{2pt} \hspace{1em} \kern2pt \mkern-3mu x
+\begin{CD} A @>a>> B \\ @VbVV @AAcA \\ C @= D \end{CD}
+\int\!\!\!\int_D f\,dA \oint_C \vec{F}\cdot d\vec{r}
+\left\langle \psi \middle| \phi \right\rangle

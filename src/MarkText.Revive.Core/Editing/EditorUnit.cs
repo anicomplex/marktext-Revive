@@ -117,8 +117,9 @@ public sealed class EditorUnit
 
 public static class UnitBuilder
 {
+    // Vega-Lite has no native renderer, so its specification stays visible as code.
     private static readonly HashSet<string> s_diagrams = new(StringComparer.OrdinalIgnoreCase)
-        { "mermaid", "flowchart", "sequence", "plantuml", "vega-lite" };
+        { "mermaid", "flowchart", "sequence", "plantuml" };
 
     public static bool IsDiagram(string language) => s_diagrams.Contains(language);
 

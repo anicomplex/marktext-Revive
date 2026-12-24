@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Include="Fonts/*.ttf" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Fonts/*.ttf;Fonts/*.otf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../packages/muya/src/assets/styles/fonts/DejaVuSansMono*.ttf" Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 

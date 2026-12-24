@@ -79,7 +79,7 @@ public sealed class Projection
     {
         var builder = new Builder(text, caretA, caretB, options);
         if (contentStart > 0) builder.Marker(0, contentStart, 0, contentStart);
-        builder.Nodes(nodes, contentEnd, InlineStyle.None, null);
+        builder.Root(nodes, contentEnd);
         if (contentEnd < text.Length)
         {
             if (string.IsNullOrWhiteSpace(text[contentEnd..])) builder.Identity(contentEnd, text.Length, InlineStyle.None, null, null);
@@ -153,6 +153,7 @@ public sealed class Projection
         private readonly List<(int, int)> _tokens = [];
         private long _revealed = 17;
         private int _position;
+        private bool _isAllDisplayMath;
 
         public readonly Projection Finish() => new(text, _display.ToString(), [.. _runs], _tokens, _revealed);
 
@@ -193,6 +194,15 @@ public sealed class Projection
         }
 
         public void Marker(int start, int end, int tokenStart, int tokenEnd) => Syntax(start, end, Token(tokenStart, tokenEnd));
+
+        /// <summary>The display style is used only in paragraphs that hold nothing but such formulas, as the original does.</summary>
+        public void Root(IReadOnlyList<InlineNode> nodes, int end)
+        {
+            _isAllDisplayMath = !options.IsTableCell;
+            foreach (var node in nodes)
+                _isAllDisplayMath &= node.Kind is InlineKind.DisplayMath or InlineKind.SoftBreak or InlineKind.HardBreak || node.Kind == InlineKind.Text && text.AsSpan(node.Start, node.End - node.Start).IsWhiteSpace();
+            Nodes(nodes, end, InlineStyle.None, null);
+        }
 
         public void Nodes(IReadOnlyList<InlineNode> nodes, int end, InlineStyle style, string? color)
         {
@@ -274,7 +284,7 @@ public sealed class Projection
                     }
                     else
                     {
-                        var kind = node.Kind == InlineKind.Math ? InlineObject.Math : InlineObject.DisplayMath;
+                        var kind = _isAllDisplayMath ? InlineObject.DisplayMath : InlineObject.Math;
                         Replaced(node.Start, node.End, ObjectText, style, node, kind, color);
                     }
                     break;

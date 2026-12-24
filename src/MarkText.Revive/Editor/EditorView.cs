@@ -227,12 +227,18 @@ internal sealed partial class EditorView : FrameworkElement
         {
             case UnitKind.Blank:
                 return unit.IsShown || Session.Markdown.StartOf(block) + unit.Start == _activeBlank;
+            case UnitKind.Preview when unit.Leaf.Kind == BlockKind.HtmlBlock:
+                return RendersHtml && !ReferenceEquals(unit.Leaf, _activeLeaf);
+            case UnitKind.Code when unit.Leaf.Kind == BlockKind.HtmlBlock && !RendersHtml:
+                return true;
             case UnitKind.Code or UnitKind.Fence when HasPreview(unit.Leaf, block):
                 return ReferenceEquals(unit.Leaf, _activeLeaf);
             default:
                 return true;
         }
     }
+
+    private bool RendersHtml => Session.ProjectionOptions.RenderHtml;
 
     private bool HasPreview(Block leaf, int block) =>
         leaf.Kind is BlockKind.MathBlock or BlockKind.HtmlBlock || leaf.Kind == BlockKind.CodeBlock && UnitBuilder.HasPreview(leaf, Session.Text, Session.Markdown.StartOf(block));

@@ -22,10 +22,11 @@ internal sealed class LeafState
     public Block? ColumnsOf;
 
     // Previews
-    public object? Preview;
-    public string? PreviewSource;
-    public int PreviewVersion = -1;
-    public CancellationTokenSource? PreviewWork;
+    /// <summary>The last diagram that was complete, shown while a changed one is rendered.</summary>
+    public DiagramEntry? Diagram;
+
+    /// <summary>Collapsible sections of an HTML block that the reader opened or closed, by their order.</summary>
+    public HashSet<int>? Toggled;
 }
 
 /// <summary>Positions of the units of one top-level block. Heights are estimates until a unit comes into view.</summary>

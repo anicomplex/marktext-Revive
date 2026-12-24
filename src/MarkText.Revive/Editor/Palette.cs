@@ -234,6 +234,8 @@ internal sealed class Palette
         return color;
     }
 
+    public Brush? CssBrush(string css) => HtmlColor(css) is { } color ? Brush(color) : null;
+
     /// <summary>Width of a text without shaping it, precise enough to size table columns and to estimate heights.</summary>
     public (double Total, double LongestWord) Measure(string text, RunProperties run)
     {

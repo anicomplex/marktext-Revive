@@ -1,0 +1,151 @@
+using System.IO.Compression;
+using System.Text;
+using System.Text.RegularExpressions;
+using Mermaider;
+using Mermaider.Models;
+
+namespace MarkText.Revive.Core.Diagrams;
+
+public sealed record DiagramColors(string Background, string Foreground, string Font);
+
+/// <summary>Renders the diagram languages of the original to SVG, all on this computer except for PlantUML.</summary>
+public static partial class Diagram
+{
+    public static bool NeedsServer(string language) => language.Equals("plantuml", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Throws with a message for the reader if the source is not valid.</summary>
+    public static string ToSvg(string language, string source, DiagramColors colors)
+    {
+        string mermaid = language.ToLowerInvariant() switch
+        {
+            "mermaid" => FlowchartSource.Normalize(source),
+            "flowchart" => FromFlowchart(source),
+            "sequence" => FromSequence(source),
+            _ => throw new NotSupportedException($"“{language}” diagrams are not supported."),
+        };
+        return MermaidRenderer.RenderSvg(mermaid.Replace("\r", "", StringComparison.Ordinal), new RenderOptions { Bg = colors.Background, Fg = colors.Foreground, Font = colors.Font, ResolveColors = true });
+    }
+
+    // ---- flowchart.js ------------------------------------------------------------------------------------------
+
+    [GeneratedRegex(@"^\s*([\w-]+)\s*=>\s*(start|end|operation|subroutine|condition|inputoutput|input|output|parallel)\s*(?::\s*(.*))?$", RegexOptions.IgnoreCase)]
+    private static partial Regex FlowNode();
+
+    [GeneratedRegex(@"^\s*(\w+(?:-\w+)*)\s*(?:\(([^)]*)\))?\s*")]
+    private static partial Regex FlowStep();
+
+    internal static string FromFlowchart(string source)
+    {
+        var nodes = new Dictionary<string, (string Shape, string Text)>();
+        var edges = new List<string>();
+        foreach (string raw in source.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.Contains("@>", StringComparison.Ordinal)) continue;
+            if (FlowNode().Match(line) is { Success: true } node)
+            {
+                string text = node.Groups[3].Value.Split(":>")[0];
+                // "|past" and similar choose a colour of the original renderer.
+                int flow = text.LastIndexOf('|');
+                if (flow > 0) text = text[..flow];
+                nodes[node.Groups[1].Value] = (node.Groups[2].Value.ToLowerInvariant(), text.Trim());
+                continue;
+            }
+            string? from = null, label = null;
+            for (int at = 0; at < line.Length;)
+            {
+                var step = FlowStep().Match(line[at..]);
+                if (!step.Success) throw new FormatException($"Cannot read “{line}”");
+                string name = step.Groups[1].Value;
+                if (!nodes.TryGetValue(name, out var target)) throw new FormatException($"“{name}” is not defined");
+                if (from is not null) edges.Add($"{Id(from)} -->{(label is null ? "" : $"|{label}|")} {Id(name)}");
+                from = name;
+                string choice = step.Groups[2].Value.Split(',')[0].Trim();
+                label = target.Shape == "condition" ? choice is "true" ? "yes" : choice is "false" ? "no" : choice is "yes" or "no" ? choice : null : null;
+                at += step.Length;
+                if (at >= line.Length) break;
+                if (!line[at..].StartsWith("->", StringComparison.Ordinal)) throw new FormatException($"Cannot read “{line}”");
+                at += 2;
+            }
+        }
+        if (nodes.Count == 0) throw new FormatException("The diagram has no elements");
+        var result = new StringBuilder("flowchart TD\n");
+        foreach (var (name, (shape, text)) in nodes)
+        {
+            string quoted = $"\"{(text.Length == 0 ? name : text).Replace("\"", "#quot;", StringComparison.Ordinal)}\"";
+            result.Append("  ").Append(Id(name)).Append(shape switch
+            {
+                "start" or "end" => $"([{quoted}])", "subroutine" => $"[[{quoted}]]", "condition" => $"{{{quoted}}}", "inputoutput" or "input" or "output" => $"[/{quoted}/]", _ => $"[{quoted}]",
+            }).Append('\n');
+        }
+        foreach (string edge in edges) result.Append("  ").Append(edge).Append('\n');
+        return result.ToString();
+
+        // "end" is a keyword of Mermaid.
+        static string Id(string name) => "n_" + name.Replace('-', '_');
+    }
+
+    // ---- js-sequence-diagrams ----------------------------------------------------------------------------------
+
+    [GeneratedRegex(@"^\s*(.+?)\s*(-->>|->>|-->|->)\s*(.+?)\s*:\s*(.*)$")]
+    private static partial Regex SequenceSignal();
+
+    [GeneratedRegex(@"^\s*note\s+(left of|right of|over)\s+(.+?)\s*:\s*(.*)$", RegexOptions.IgnoreCase)]
+    private static partial Regex SequenceNote();
+
+    internal static string FromSequence(string source)
+    {
+        var actors = new Dictionary<string, string>();
+        var declarations = new StringBuilder();
+        var body = new StringBuilder();
+        string? title = null;
+        foreach (string raw in source.Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.Length == 0 || line.StartsWith('#')) continue;
+            if (line.StartsWith("title", StringComparison.OrdinalIgnoreCase) && line.IndexOf(':') is > 0 and var colon) title = line[(colon + 1)..].Trim();
+            else if (line.StartsWith("participant ", StringComparison.OrdinalIgnoreCase))
+            {
+                string[] names = Regex.Split(line[12..], @"\s+as\s+", RegexOptions.IgnoreCase);
+                string id = Actor(names[^1], names[0]);
+                if (id.Length == 0) throw new FormatException($"Cannot read “{line}”");
+            }
+            else if (SequenceNote().Match(line) is { Success: true } note)
+                body.Append("  Note ").Append(note.Groups[1].Value.ToLowerInvariant()).Append(' ').Append(string.Join(",", note.Groups[2].Value.Split(',').Select(n => Actor(n)))).Append(": ").Append(Message(note.Groups[3].Value)).Append('\n');
+            else if (SequenceSignal().Match(line) is { Success: true } signal)
+                body.Append("  ").Append(Actor(signal.Groups[1].Value)).Append(signal.Groups[2].Value switch { "->" => "->>", "-->" => "-->>", "->>" => "-)", _ => "--)" }).Append(Actor(signal.Groups[3].Value)).Append(": ").Append(Message(signal.Groups[4].Value)).Append('\n');
+            else throw new FormatException($"Cannot read “{line}”");
+        }
+        if (actors.Count == 0) throw new FormatException("The diagram has no elements");
+        return $"sequenceDiagram\n{(title is null ? "" : $"  title: {title}\n")}{declarations}{body}";
+
+        string Actor(string name, string? shown = null)
+        {
+            name = name.Trim().Trim('"');
+            if (actors.TryGetValue(name, out var id)) return id;
+            id = actors[name] = "p" + actors.Count;
+            declarations.Append("  participant ").Append(id).Append(" as ").Append(Message((shown ?? name).Trim().Trim('"'))).Append('\n');
+            return id;
+        }
+
+        static string Message(string text) => text.Length == 0 ? " " : text.Replace(@"\n", "<br/>", StringComparison.Ordinal).Replace(";", "#59;", StringComparison.Ordinal);
+    }
+
+    // ---- PlantUML ----------------------------------------------------------------------------------------------
+
+    /// <summary>Address that returns the picture. It contains the whole source, so asking for it needs consent.</summary>
+    public static string PlantUmlAddress(string source, string server)
+    {
+        using var stream = new MemoryStream();
+        using (var deflate = new DeflateStream(stream, CompressionLevel.SmallestSize, true)) deflate.Write(Encoding.UTF8.GetBytes(source));
+        byte[] bytes = stream.ToArray();
+        const string Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz-_";
+        var encoded = new StringBuilder();
+        for (int i = 0; i < bytes.Length; i += 3)
+        {
+            int a = bytes[i], b = i + 1 < bytes.Length ? bytes[i + 1] : 0, c = i + 2 < bytes.Length ? bytes[i + 2] : 0;
+            encoded.Append(Alphabet[a >> 2]).Append(Alphabet[(a & 3) << 4 | b >> 4]).Append(Alphabet[(b & 15) << 2 | c >> 6]).Append(Alphabet[c & 63]);
+        }
+        return $"{server.TrimEnd('/')}/svg/{encoded}";
+    }
+}

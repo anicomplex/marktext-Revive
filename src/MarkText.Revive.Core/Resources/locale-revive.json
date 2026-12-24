@@ -1,1 +1,14 @@
-{ "en": {}, "zh-CN": {} }
+{
+  "en": {
+    "revive": {
+      "loadImage": "Remote image, click to load",
+      "loadPlantUml": "PlantUML diagrams are drawn by a server. Click to send this source to:"
+    }
+  },
+  "zh-CN": {
+    "revive": {
+      "loadImage": "远程图片，点击加载",
+      "loadPlantUml": "PlantUML 图表需要由服务器绘制。点击后将把这段源码发送到："
+    }
+  }
+}
