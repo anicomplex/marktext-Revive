@@ -162,10 +162,29 @@ internal sealed class TextFlow : IDisposable
             {
                 int end = display.IndexOf('\n', from, to - from);
                 int stop = end < 0 ? to : end;
-                if (stop > from) pieces.Add(new Piece(visual, stop - from, null, display, from, properties));
-                visual += stop - from;
+                while (from < stop && ColorEmoji.Find(display, from, stop, out int emoji, out int count))
+                {
+                    var color = (properties.ForegroundBrush as SolidColorBrush)?.Color ?? Colors.Black;
+                    var glyph = ColorEmoji.Get(display.Substring(emoji, count), properties.FontRenderingEmSize, palette.PixelsPerDip, color);
+                    if (glyph is null) count = Math.Max(count, 1);
+                    Plain(from, glyph is null ? emoji + count : emoji);
+                    if (glyph is not null)
+                    {
+                        pieces.Add(new Piece(visual, count, new EmojiRun(glyph, display, emoji, count, properties)));
+                        visual += count;
+                    }
+                    from = emoji + count;
+                }
+                Plain(from, stop);
                 if (end >= 0) pieces.Add(new Piece(visual++, 1, new TextEndOfLine(1)));
                 from = end < 0 ? to : end + 1;
+            }
+
+            void Plain(int start, int stop)
+            {
+                if (stop <= start) return;
+                pieces.Add(new Piece(visual, stop - start, null, display, start, properties));
+                visual += stop - start;
             }
         }
     }
@@ -205,6 +224,22 @@ internal sealed class TextFlow : IDisposable
         public override Rect ComputeBoundingBox(bool rightToLeft, bool sideways) => new(0, 0, width, 1);
         public override void Draw(DrawingContext drawingContext, Point origin, bool rightToLeft, bool sideways) { }
         public override TextEmbeddedObjectMetrics Format(double remainingParagraphWidth) => new(width, 1, 1);
+    }
+
+    /// <summary>An emoji stands on the line like a letter and does not make it higher.</summary>
+    private sealed class EmojiRun(ColorEmoji.Glyph glyph, string text, int offset, int length, RunProperties properties) : TextEmbeddedObject
+    {
+        public override LineBreakCondition BreakBefore => LineBreakCondition.BreakPossible;
+        public override LineBreakCondition BreakAfter => LineBreakCondition.BreakPossible;
+        public override bool HasFixedSize => true;
+        public override CharacterBufferReference CharacterBufferReference => new(text, offset);
+        public override int Length => length;
+        public override TextRunProperties Properties => properties;
+        public override Rect ComputeBoundingBox(bool rightToLeft, bool sideways) => new(-glyph.Left, -glyph.Ascent, glyph.Width, glyph.Height);
+        public override TextEmbeddedObjectMetrics Format(double remainingParagraphWidth) => new(glyph.Advance, 1, 1);
+
+        public override void Draw(DrawingContext drawingContext, Point origin, bool rightToLeft, bool sideways) =>
+            drawingContext.DrawImage(glyph.Picture, new Rect(origin.X - glyph.Left, origin.Y - glyph.Ascent, glyph.Width, glyph.Height));
     }
 
     private sealed class ObjectRun(InlineVisual visual, RunProperties properties, int length) : TextEmbeddedObject

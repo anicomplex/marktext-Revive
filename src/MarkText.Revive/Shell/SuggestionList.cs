@@ -1,3 +1,4 @@
+using MarkText.Revive.Editor;
 using System.Windows.Controls;
 
 namespace MarkText.Revive.Shell;
@@ -52,7 +53,7 @@ internal sealed class SuggestionList : ContentControl
             }
             var content = new DockPanel();
             if (item.Icon is not null) content.Children.Add(item.Icon is ['h', >= '1' and <= '6'] ? Letters(item.Icon.ToUpperInvariant()) : new Icon(item.Icon, 18) { Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center });
-            if (item.Glyph is not null) content.Children.Add(new TextBlock { Text = item.Glyph, FontSize = 17, FontFamily = new FontFamily("Segoe UI Emoji"), Width = 28, VerticalAlignment = VerticalAlignment.Center });
+            if (item.Glyph is not null) content.Children.Add(Emoji(item.Glyph));
             var detail = Ui.Text(item.Detail, 11, "editorColor50").Docked(Dock.Right);
             detail.Margin = new Thickness(8, 0, 0, 0);
             content.Add(detail, Ui.Text(item.Text, 13, "floatFontColor"));
@@ -71,6 +72,13 @@ internal sealed class SuggestionList : ContentControl
         _selected = -1;
         Select(0);
         _scroller.ScrollToTop();
+
+        FrameworkElement Emoji(string text)
+        {
+            if (ColorEmoji.Get(text, 17, VisualTreeHelper.GetDpi(this).PixelsPerDip, Colors.Black) is not { } glyph)
+                return new TextBlock { Text = text, FontSize = 17, FontFamily = new FontFamily("Segoe UI Emoji"), Width = 28, VerticalAlignment = VerticalAlignment.Center };
+            return new Image { Source = glyph.Picture, Width = glyph.Width, Height = glyph.Height, Margin = new Thickness(0, 0, Math.Max(0, 28 - glyph.Width), 0), VerticalAlignment = VerticalAlignment.Center };
+        }
 
         static TextBlock Letters(string text)
         {

@@ -1,3 +1,4 @@
+using System.Windows.Automation.Peers;
 using System.Windows.Threading;
 using MarkText.Revive.Core.Highlighting;
 
@@ -310,6 +311,7 @@ internal sealed partial class EditorView : FrameworkElement
         MapSearch(e.Change);
         _caretAtLineEnd = false;
         Invalidate();
+        Announce(AutomationEvents.TextPatternOnTextChanged);
     }
 
     /// <summary>Hands scroll positions, highlighter states and previews on to the blocks that replace edited ones.</summary>

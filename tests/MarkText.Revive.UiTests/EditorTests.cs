@@ -36,6 +36,63 @@ internal static class EditorTests
     }
 
     [UiTest]
+    private static void EmojiHaveColorsAndActAsOneCharacter()
+    {
+        const string Family = "👨‍👩‍👧";
+        using var bench = new Bench($"ab😀cd {Family} ❤️ 1️⃣ 👍🏽 :tada: x\n");
+        bench.Shot("emoji");
+        foreach (string emoji in (string[])["😀", Family, "👍🏽"])
+        {
+            var glyph = Editor.ColorEmoji.Get(emoji, 16, 2, System.Windows.Media.Colors.Black) ?? throw new CheckFailedException(emoji + " was not painted");
+            int stride = glyph.Picture.PixelWidth * 4, colored = 0;
+            byte[] pixels = new byte[stride * glyph.Picture.PixelHeight];
+            glyph.Picture.CopyPixels(pixels, stride, 0);
+            for (int i = 0; i < pixels.Length; i += 4) if (Math.Abs(pixels[i] - pixels[i + 2]) > 40) colored++;
+            Check.That(colored > 50, $"{emoji} has {colored} colored pixels of {pixels.Length / 4}");
+            // Not every font joins the family into one sign.
+            Check.That(glyph.Advance is > 14 and < 80, $"{emoji} is {glyph.Advance} wide");
+        }
+        bench.View.Execute(static s => s.MoveTo(0));
+        var stops = new List<int>();
+        for (int i = 0; i < 8; i++)
+        {
+            stops.Add(bench.Session.Caret);
+            bench.Press(Key.Right);
+        }
+        Check.Equal("0,1,2,4,5,6,7,15", string.Join(",", stops), "stops of the caret");
+        double left = bench.View.CaretBounds(2)!.Value.X, right = bench.View.CaretBounds(4)!.Value.X;
+        Check.That(right - left is > 14 and < 40, $"the emoji takes {right - left}");
+    }
+
+    [UiTest]
+    private static void ScreenReadersCanReadAndMoveThroughTheText()
+    {
+        using var bench = new Bench("# Title\n\n" + string.Join(' ', Enumerable.Repeat("word", 60)) + "\n\nlast 😀 line\n");
+        var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(bench.View);
+        var text = (System.Windows.Automation.Provider.ITextProvider)peer.GetPattern(System.Windows.Automation.Peers.PatternInterface.Text)!;
+        Check.Equal(bench.Text, text.DocumentRange.GetText(-1), "text of the document");
+        bench.View.Execute(static s => s.Select(2, 7));
+        Check.Equal("Title", text.GetSelection()[0].GetText(-1), "selected text");
+        Check.That(text.GetSelection()[0].GetBoundingRectangles() is [_, _, > 20, > 10], "no place for the selection");
+
+        // Reading line after line gives the whole text once.
+        var line = text.DocumentRange.Clone();
+        line.ExpandToEnclosingUnit(System.Windows.Automation.Text.TextUnit.Line);
+        var lines = new List<string> { line.GetText(-1) };
+        while (lines.Count < 50 && line.Move(System.Windows.Automation.Text.TextUnit.Line, 1) == 1) lines.Add(line.GetText(-1));
+        Check.Equal(bench.Text, string.Concat(lines), "text of all lines");
+        Check.That(lines.Count is > 5 and < 20, $"{lines.Count} lines");
+
+        var found = text.DocumentRange.FindText("last", false, false)!;
+        found.Move(System.Windows.Automation.Text.TextUnit.Word, 2);
+        Check.Equal("😀", found.GetText(-1).Trim(), "second word");
+        found.Select();
+        Check.Equal("😀", bench.Session.SelectedText.Trim(), "text selected by the reader");
+        found.Move(System.Windows.Automation.Text.TextUnit.Character, 1);
+        Check.Equal(" ", found.GetText(-1), "next character");
+    }
+
+    [UiTest]
     private static void HomeAndEndWorkOnWrappedLines()
     {
         using var bench = new Bench(string.Join(' ', Enumerable.Repeat("word", 80)) + "\n");

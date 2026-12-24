@@ -1,3 +1,4 @@
+using System.Windows.Automation.Peers;
 using System.Runtime.InteropServices;
 using System.Windows.Threading;
 using MarkText.Revive.Core.Search;
@@ -59,6 +60,7 @@ internal sealed partial class EditorView
         _caretAtLineEnd = false;
         RestartBlink();
         Invalidate();
+        Announce(AutomationEvents.TextPatternOnTextSelectionChanged);
     }
 
     private Placed? PlacedAt(int offset)
@@ -74,6 +76,56 @@ internal sealed partial class EditorView
         if (PlacedAt(offset) is not { } placed) return null;
         var rect = placed.Layout.Caret(new Place(placed.ToLocal(offset), atLineEnd));
         return Rect.Offset(rect, ColumnLeft + IndentOf(placed.Unit).Left, placed.Y);
+    }
+
+    // ---- Assistive technology ----------------------------------------------------------------------------------
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new EditorAutomationPeer(this);
+
+    private void Announce(AutomationEvents what)
+    {
+        if (AutomationPeer.ListenerExists(what)) UIElementAutomationPeer.FromElement(this)?.RaiseAutomationEvent(what);
+    }
+
+    /// <summary>The line on the screen that holds a position, or null while that is out of view.</summary>
+    internal (int Start, int End)? LineAround(int offset)
+    {
+        EnsureValid();
+        if (PlacedAt(offset) is not { } placed) return null;
+        var (start, end) = placed.Layout.LineRange(new Place(placed.ToLocal(offset)));
+        int shift = offset - placed.ToLocal(offset);
+        // What follows the last line of a unit belongs to it, so that lines cover the text without gaps.
+        int next = end + shift;
+        return offset < start + shift || offset > next ? null : (start + shift, next >= placed.Origin + placed.Unit.End ? NextLine(next) : next);
+
+        int NextLine(int at) => Session.Text.LineOf(at) + 1 < Session.Text.LineCount ? Session.Text.LineStart(Session.Text.LineOf(at) + 1) : Session.Text.Length;
+    }
+
+    internal IEnumerable<Rect> BoundsOf(int start, int end)
+    {
+        EnsureValid();
+        foreach (var placed in _placed)
+        {
+            int from = placed.Origin + placed.Unit.Start, to = placed.Origin + placed.Unit.End;
+            if (to < start || from > end) continue;
+            double x = ColumnLeft + IndentOf(placed.Unit).Left;
+            foreach (var rect in placed.Layout.Range(placed.ToLocal(Math.Max(from, start)), placed.ToLocal(Math.Min(to, end)), false))
+            {
+                var bounds = Rect.Intersect(Rect.Offset(rect, x, placed.Y), new Rect(RenderSize));
+                if (!bounds.IsEmpty) yield return bounds;
+            }
+        }
+    }
+
+    internal void ScrollToOffset(int offset)
+    {
+        EnsureValid();
+        if (CaretBounds(offset) is { } bounds && bounds.Top >= 0 && bounds.Bottom <= ActualHeight) return;
+        var unit = Session.Locate(offset);
+        if (unit.Index < 0) return;
+        StopAnimation();
+        SetAnchor((unit.Block, unit.Index), -ActualHeight * 0.3);
+        UpdateViewport();
     }
 
     private void PlaceCaret()
