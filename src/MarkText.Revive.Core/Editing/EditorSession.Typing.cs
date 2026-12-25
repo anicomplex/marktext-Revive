@@ -703,7 +703,7 @@ public sealed partial class EditorSession
         }
         string tail = caret < contentEnd ? Text.ToString(caret, contentEnd - caret).TrimStart() : string.Empty;
         int end = unit.LeafEnd;
-        if (HasFolds && IsFolded(Markdown.Blocks[unit.Block]) && SectionEnd(unit.Block) is var behind && behind > unit.Block + 1)
+        if (HasFolds && unit.Unit.Containers.Length == 0 && IsFolded(unit.Block, unit.Unit.Leaf) && SectionEnd(unit.Block) is var behind && behind > unit.Block + 1)
         {
             // The hidden text stays with its heading, so the rest of the line starts a section behind it.
             string next = Text.ToString(unit.Start, contentStart - unit.Start) + tail;

@@ -465,7 +465,7 @@ internal sealed partial class EditorView
                     break;
             }
         }
-        if (FoldMarkOf(placed) is { } isFolded) DrawFoldMark(dc, FoldMarkBounds(layout), isFolded);
+        if (FoldMarkOf(placed) is { } isFolded) DrawFoldMark(dc, FoldMarkBounds(unit, layout), isFolded);
         x = IndentOf(unit).Left;
         if (unit.Kind == UnitKind.Code && Palette.LineNumbers && layout is TextUnitLayout code) DrawLineNumbers(dc, code, x + LineNumberWidth - CodePadding / 2, unit.LineFrom + 1);
         if (unit.Kind == UnitKind.Source && Palette.SourceLineNumbers && unit.IsFirstOfLeaf && layout is TextUnitLayout source)
@@ -478,24 +478,28 @@ internal sealed partial class EditorView
         dc.Pop();
     }
 
-    private TopBlock? _hoveredHeading;
+    private Block? _hoveredHeading;
 
     private bool IsFoldable(Placed placed) =>
-        placed.Unit is { Kind: UnitKind.Text, Leaf.Kind: BlockKind.Heading, IsFirstOfLeaf: true, Containers.Length: 0 } && Palette.Page is null && EditorSession.CanFold(Session.Markdown.Blocks[placed.Block]);
+        placed.Unit is { Kind: UnitKind.Text, Leaf.Kind: BlockKind.Heading, IsFirstOfLeaf: true } && Palette.Page is null && EditorSession.CanFold(placed.Unit.Leaf);
 
     /// <summary>Whether the mark for folding shows next to a heading, and in which state.</summary>
     private bool? FoldMarkOf(Placed placed)
     {
         if (!IsFoldable(placed)) return null;
-        var top = Session.Markdown.Blocks[placed.Block];
-        return Session.IsFolded(top) ? true : ReferenceEquals(top, _hoveredHeading) ? false : null;
+        return Session.IsFolded(placed.Block, placed.Unit.Leaf) ? true : ReferenceEquals(placed.Unit.Leaf, _hoveredHeading) ? false : null;
     }
 
-    private Rect FoldMarkBounds(UnitLayout layout)
+    /// <summary>Where the mark for folding is, from the left edge of the column.</summary>
+    private Rect FoldMarkBounds(EditorUnit unit, UnitLayout layout)
     {
+        double x = IndentOf(unit).Left;
+        // The markers of the items that start here come first.
+        for (int i = unit.Containers.Length - 1; i >= unit.Containers.Length - unit.OpensContainers && unit.Containers[i].Kind is BlockKind.List or BlockKind.ListItem; i--)
+            if (unit.Containers[i].Kind == BlockKind.ListItem) x -= Snap(30 * Palette.Unit);
         var line = layout.Flows.First();
         double size = 18, middle = line.Origin.Y + line.Flow.Lines[0].Height / 2;
-        return new Rect(-20, Snap(middle - size / 2), size, size);
+        return new Rect(x - 20, Snap(middle - size / 2), size, size);
     }
 
     private void DrawFoldMark(DrawingContext dc, Rect bounds, bool isFolded)

@@ -92,6 +92,7 @@ public sealed partial class EditorSession
         var units = _sourceMode ? UnitBuilder.BuildSource(top, Text, start, last) : UnitBuilder.Build(top, Text, start, first, last);
         if (top.Units is { } old && (old.Flags & 4) == (flags & 4)) CarryViews(old.Units, 0, units, 0, null);
         top.Units = (units, flags);
+        if (HasFolds) HideUnits(top, units);
         return units;
     }
 
@@ -192,7 +193,7 @@ public sealed partial class EditorSession
             }
             var units = UnitsOf(block);
             for (; index < units.Length; index++)
-                if (units[index].IsEditable && (units[index].IsShown || !visibleOnly))
+                if (units[index].IsEditable && (units[index] is { IsShown: true, IsHidden: false } || !visibleOnly))
                     return new UnitRef(block, index, Markdown.StartOf(block), units[index]);
             block++;
             index = 0;
@@ -208,7 +209,7 @@ public sealed partial class EditorSession
             if (visibleOnly && IsHidden(block, out var hidden)) (block, index) = (hidden.From - 1, UnitsOf(hidden.From - 1).Length - 1);
             var units = UnitsOf(block);
             for (; index >= 0; index--)
-                if (units[index].IsEditable && (units[index].IsShown || !visibleOnly))
+                if (units[index].IsEditable && (units[index] is { IsShown: true, IsHidden: false } || !visibleOnly))
                     return new UnitRef(block, index, Markdown.StartOf(block), units[index]);
             if (--block < 0) return null;
             index = UnitsOf(block).Length - 1;

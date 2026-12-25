@@ -47,6 +47,9 @@ public sealed class EditorUnit
     /// <summary>An empty paragraph the reader should see. Other blank lines only appear while the caret is on them.</summary>
     public bool IsShown { get; internal init; } = true;
 
+    /// <summary>A heading in the same quote, item or footnote is folded and hides this unit.</summary>
+    public bool IsHidden { get; internal set; }
+
     /// <summary>Number of trailing containers that start with this unit, so their markers are drawn here.</summary>
     public int OpensContainers { get; internal set; }
 

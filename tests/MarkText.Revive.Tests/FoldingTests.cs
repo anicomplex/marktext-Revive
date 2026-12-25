@@ -18,7 +18,24 @@ public class FoldingTests
         return string.Join("|", shown);
     }
 
-    private static void Toggle(EditorSession session, string heading) => session.ToggleFold(session.Markdown.IndexOf(session.Text.ToString().IndexOf(heading, StringComparison.Ordinal)));
+    private static void Toggle(EditorSession session, string heading)
+    {
+        var unit = session.Locate(session.Text.ToString().IndexOf(heading, StringComparison.Ordinal));
+        session.ToggleFold(unit.Block, unit.Unit.Leaf);
+    }
+
+    /// <summary>The first words of all units that are not blank and can be seen.</summary>
+    private static string ShownUnits(EditorSession session)
+    {
+        var shown = new List<string>();
+        for (int i = 0; i < session.Markdown.Blocks.Count; i++)
+        {
+            if (session.IsHidden(i)) continue;
+            foreach (var unit in session.UnitsOf(i))
+                if (!unit.IsHidden && unit.End > unit.Start) shown.Add(session.Text.ToString(session.Markdown.StartOf(i) + unit.Start, unit.End - unit.Start).Trim('#', ' '));
+        }
+        return string.Join("|", shown);
+    }
 
     [Fact]
     public void ASectionReachesToTheNextHeadingOfItsLevel()
@@ -117,5 +134,62 @@ public class FoldingTests
         session.SelectAll();
         Assert.Equal("# A|a1|## B|b1|## C|c1|# D", Shown(session));
         Assert.Equal(session.Text.Length, session.Selection.Length);
+    }
+
+    private const string Nested = "> # A\n>\n> a1\n>\n> ## B\n>\n> - b1\n> - b2\n>\n> # C\n>\n> c1\n\n- # D\n\n  d1\n\n  - ## E\n\n    e1\n- f\n\n¦end";
+
+    [Fact]
+    public void AHeadingInAQuoteOrAnItemHidesWhatFollowsItThere()
+    {
+        var session = EditingTests.Open(Nested);
+        Assert.Equal("A|a1|B|b1|b2|C|c1|D|d1|E|e1|f|end", ShownUnits(session));
+        Toggle(session, "## B");
+        Assert.Equal("A|a1|B|C|c1|D|d1|E|e1|f|end", ShownUnits(session));
+        Toggle(session, "# A");
+        Assert.Equal("A|C|c1|D|d1|E|e1|f|end", ShownUnits(session));
+        Toggle(session, "# C");
+        Toggle(session, "## E");
+        Assert.Equal("A|C|D|d1|E|f|end", ShownUnits(session));
+        Toggle(session, "# D");
+        Assert.Equal("A|C|D|f|end", ShownUnits(session));
+        Toggle(session, "# A");
+        Assert.Equal("A|a1|B|C|D|f|end", ShownUnits(session));
+        session.SourceMode = true;
+        Assert.Contains("> - b1", ShownUnits(session));
+        session.SourceMode = false;
+        Assert.Equal("A|a1|B|C|D|f|end", ShownUnits(session));
+        session.UnfoldAll();
+        Assert.Equal("A|a1|B|b1|b2|C|c1|D|d1|E|e1|f|end", ShownUnits(session));
+        Assert.Equal(Nested.Replace("¦", ""), session.Text.ToString());
+    }
+
+    [Fact]
+    public void TheCaretSkipsAndOpensHiddenPartsOfAQuote()
+    {
+        var session = EditingTests.Open(Nested.Replace("¦", "").Replace("## B", "## B¦"));
+        Toggle(session, "## B");
+        session.MoveHorizontally(1, false, false);
+        Assert.Equal(session.Text.ToString().IndexOf("# C", StringComparison.Ordinal), session.Caret);
+        session.MoveHorizontally(-1, false, false);
+        Assert.Equal(session.Text.ToString().IndexOf("## B", StringComparison.Ordinal) + 4, session.Caret);
+        Toggle(session, "# A");
+        Assert.Equal(session.Text.ToString().IndexOf("# A", StringComparison.Ordinal) + 3, session.Caret);
+        session.MoveTo(session.Text.ToString().IndexOf("b2", StringComparison.Ordinal));
+        Assert.Equal("A|a1|B|b1|b2|C|c1|D|d1|E|e1|f|end", ShownUnits(session));
+    }
+
+    [Fact]
+    public void AnEditedHeadingInAQuoteStaysFolded()
+    {
+        var session = EditingTests.Open(Nested.Replace("¦", "").Replace("## B", "## B¦"));
+        Toggle(session, "## B");
+        Toggle(session, "# D");
+        session.TypeText("x");
+        Assert.Equal("A|a1|Bx|C|c1|D|f|end", ShownUnits(session));
+        session.ReplaceRange(0, 0, "top\n\n");
+        Assert.Equal("top|A|a1|Bx|C|c1|D|f|end", ShownUnits(session));
+        session.MoveTo(session.Text.ToString().IndexOf("Bx", StringComparison.Ordinal) + 2);
+        session.Enter();
+        Assert.StartsWith("top|A|a1|Bx|b1|b2|C", ShownUnits(session));
     }
 }

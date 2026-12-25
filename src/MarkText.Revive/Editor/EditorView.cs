@@ -250,7 +250,7 @@ internal sealed partial class EditorView : FrameworkElement
     private bool IsUnitVisible(EditorUnit unit, int block)
     {
         // Paper has no use for the language of code, for definitions of links and for blank lines.
-        if (Session.IsHidden(block)) return false;
+        if (Session.IsHidden(block) || unit.IsHidden) return false;
         if (Palette.Page is not null && (unit.Kind is UnitKind.Fence or UnitKind.Blank || unit.Leaf.Kind == BlockKind.LinkDefinition)) return false;
         switch (unit.Kind)
         {

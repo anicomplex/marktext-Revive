@@ -259,7 +259,7 @@ internal sealed partial class EditorView
         if (UnitUnder(point) is not { } placed) return false;
         if (IsOnFoldMark(point, placed))
         {
-            Session.ToggleFold(placed.Block);
+            Session.ToggleFold(placed.Block, placed.Unit.Leaf);
             return true;
         }
         double x = 0;
@@ -287,12 +287,12 @@ internal sealed partial class EditorView
     private bool IsOnFoldMark(Point point, Placed placed)
     {
         if (!IsFoldable(placed)) return false;
-        var bounds = FoldMarkBounds(placed.Layout);
+        var bounds = FoldMarkBounds(placed.Unit, placed.Layout);
         bounds.Offset(ColumnLeft, placed.Y);
         return bounds.Contains(point);
     }
 
-    private void SetHoveredHeading(TopBlock? block)
+    private void SetHoveredHeading(Block? block)
     {
         if (ReferenceEquals(block, _hoveredHeading)) return;
         _hoveredHeading = block;
@@ -309,12 +309,12 @@ internal sealed partial class EditorView
     {
         if (!Session.SourceMode && UnitUnder(point) is { } under && IsFoldable(under))
         {
-            var heading = Session.Markdown.Blocks[under.Block];
+            var heading = under.Unit.Leaf;
             SetHoveredHeading(heading);
             if (IsOnFoldMark(point, under))
             {
                 Cursor = Cursors.Hand;
-                ToolTip = Services.Text(Session.IsFolded(heading) ? "Unfold this section" : "Fold this section");
+                ToolTip = Services.Text(Session.IsFolded(under.Block, heading) ? "Unfold this section" : "Fold this section");
                 return;
             }
         }
