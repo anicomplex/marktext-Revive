@@ -33,7 +33,9 @@ internal sealed class Form
         control.VerticalAlignment = VerticalAlignment.Center;
         control.HorizontalAlignment = HorizontalAlignment.Right;
         System.Windows.Automation.AutomationProperties.SetName(control, label);
-        var row = new DockPanel { MinHeight = 40, Margin = new Thickness(0, 3, 0, 3) }.Add(control.Docked(Dock.Right), text);
+        // Rows with notes have more lines and need the more space around them to be told apart.
+        double gap = notes is null ? 3 : 9;
+        var row = new DockPanel { MinHeight = 40, Margin = new Thickness(0, gap, 0, gap) }.Add(control.Docked(Dock.Right), text);
         if (add) Panel.Children.Add(row);
         return row;
     }

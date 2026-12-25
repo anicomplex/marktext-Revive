@@ -17,7 +17,7 @@ internal sealed class HistoryDialog
     private readonly MainWindow _window;
     private readonly AppServices _services;
     private readonly Window _dialog;
-    private readonly ListBox _versions = new() { Padding = new Thickness(0, 4, 0, 8) }, _lines = new() { Focusable = false, Padding = new Thickness(0, 8, 0, 12) };
+    private readonly ListBox _versions = new() { Padding = new Thickness(0, 4, 0, 0) }, _lines = new() { Focusable = false, Padding = new Thickness(0, 8, 0, 0) };
     private readonly TextBlock _message = Ui.Text("", 13, "editorColor60", wraps: true), _summary = Ui.Text("", 12, "editorColor60");
     private readonly Border _content = new() { Visibility = Visibility.Collapsed };
     private readonly ComboBox _comparison = new() { Width = 260 };
@@ -96,7 +96,8 @@ internal sealed class HistoryDialog
         System.Windows.Automation.AutomationProperties.SetName(documents, _services["menu.file.file"]);
         left.Add(documents.Docked(Dock.Top), _versions);
         var line = new Border { Height = 1 }.Style(Border.BackgroundProperty, "line");
-        _dialog.Content = new DockPanel().Add(left.Docked(Dock.Left), top.Docked(Dock.Top), bottom.Docked(Dock.Bottom), line.Docked(Dock.Top), new Grid().Add(_lines, _content, _message));
+        var end = new Border { Height = 1 }.Style(Border.BackgroundProperty, "line");
+        _dialog.Content = new DockPanel().Add(left.Docked(Dock.Left), top.Docked(Dock.Top), bottom.Docked(Dock.Bottom), end.Docked(Dock.Bottom), line.Docked(Dock.Top), new Grid().Add(_lines, _content, _message));
         FillDocuments(documents);
         Fill(0);
     }

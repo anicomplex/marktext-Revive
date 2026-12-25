@@ -285,6 +285,10 @@ internal sealed partial class MainWindow : Window
         view.ContextMenuRequested += point => OpenEditorMenu(tab, point);
         view.Edited += () => _find.OnEdited(tab);
         tab.Session!.SelectionChanged += (_, _) => OnSelectionChanged(tab);
+        view.Scrolled += () =>
+        {
+            if (tab == ActiveTab) _outline.Follow(isScrolling: true);
+        };
         tab.Session.Markdown.BlocksChanged += (_, _) =>
         {
             if (tab == ActiveTab) _outline.Refresh();
@@ -317,7 +321,7 @@ internal sealed partial class MainWindow : Window
     private void OnSelectionChanged(DocumentTab tab)
     {
         if (tab != ActiveTab) return;
-        _outline.Follow();
+        _outline.Follow(isScrolling: false);
         int version = ++_selectionVersion;
         if (tab.Session!.Selection.IsEmpty)
         {

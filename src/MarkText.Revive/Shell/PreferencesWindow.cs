@@ -21,7 +21,7 @@ internal sealed class PreferencesWindow : Window
 
     private readonly AppServices _services;
     private readonly ListBox _categories = new() { Width = 190, Padding = new Thickness(8), Tag = new CornerRadius(5) };
-    private readonly ScrollViewer _host = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(28, 12, 28, 28) };
+    private readonly ScrollViewer _host = new() { VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     private readonly TextBox _search = new() { Margin = new Thickness(12, 14, 12, 6) };
     private readonly List<Category> _pages = [];
 
@@ -88,6 +88,7 @@ internal sealed class PreferencesWindow : Window
         foreach (var (id, build) in ((string, Action<Form>)[])[("general", General), ("appearance", Appearance), ("editor", Editing), ("files", Files), ("markdown", MarkdownPage), ("images", Images), ("keybindings", Shortcuts)])
         {
             var form = new Form();
+            form.Panel.Margin = new Thickness(28, 12, 28, 28);
             build(form);
             _pages.Add(new Category(id, form));
             _categories.Items.Add(new ListBoxItem { Content = new TextBlock { Text = T("categories." + id), FontSize = 13, Margin = new Thickness(10, 7, 10, 7) }, Style = (Style)FindResource("Row") });

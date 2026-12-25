@@ -127,7 +127,7 @@ internal sealed class TextFlow : IDisposable
             var run = runs[i];
             if (run.DisplayLength == 0) continue;
             bool boxed = IsBoxed(run);
-            if (boxed && !IsBoxed(Neighbour(i, -1))) Space(run.DisplayStart);
+            if (boxed && !IsBoxed(Neighbour(i, -1))) Space(run.DisplayStart, isBefore: true);
             var role = Role.Kind is TextRoleKind.Code or TextRoleKind.Source && run.Color is not null ? Role with { Token = run.Color } : Role;
             var properties = palette.Run(role, run.Style, role.Token is null ? InlineColor.Unpack(run.Color).Text : null);
             if (run.Object != InlineObject.None)
@@ -148,7 +148,7 @@ internal sealed class TextFlow : IDisposable
                 Text(_options.CompositionDisplay, run.DisplayEnd, properties);
             }
             else Text(run.DisplayStart, run.DisplayEnd, properties);
-            if (boxed && !IsBoxed(Neighbour(i, 1))) Space(run.DisplayEnd);
+            if (boxed && !IsBoxed(Neighbour(i, 1))) Space(run.DisplayEnd, isBefore: false);
         }
         Compositions(projection.Display.Length, palette.Run(Role, InlineStyle.None, null));
         length = visual;
@@ -182,10 +182,12 @@ internal sealed class TextFlow : IDisposable
             return null;
         }
 
-        void Space(int display)
+        void Space(int display, bool isBefore)
         {
+            string text = projection.Display;
+            bool breaks = isBefore ? display > 0 && MayBreakAfter(text[display - 1]) : display < text.Length && MayBreakBefore(text[display]);
             _insertions.Add(new Insertion(display, 1, InsertionKind.Space));
-            pieces.Add(new Piece(visual++, 1, new SpaceRun(Style.Size * 0.28, palette.Run(Role, InlineStyle.Code, null))));
+            pieces.Add(new Piece(visual++, 1, new SpaceRun(Style.Size * 0.28, palette.Run(Role, InlineStyle.Code, null), isBefore && breaks, !isBefore && breaks)));
         }
 
         void Text(int from, int to, RunProperties properties)
@@ -246,11 +248,21 @@ internal sealed class TextFlow : IDisposable
         public override BaselineAlignment BaselineAlignment => inner.BaselineAlignment;
     }
 
-    private sealed class SpaceRun(double width, RunProperties properties) : TextEmbeddedObject
+    /// <summary>Whether a line may end between a character and inline code that follows it, as it may before a word.</summary>
+    private static bool MayBreakAfter(char c) => char.IsWhiteSpace(c) || c == '-' || IsWide(c) && !"「『（【《〈〔〖［｛“‘".Contains(c);
+
+    /// <summary>Whether a line may end between inline code and the character after it.</summary>
+    private static bool MayBreakBefore(char c) => IsWide(c) && !"、。，．：；？！）」』】》〉〕〗］｝”’…—～·ー々ぁぃぅぇぉっゃゅょァィゥェォッャュョ％".Contains(c);
+
+    private static bool IsWide(char c) => c is >= '\u2E80' and < '\uE000' or >= '\uF900' and <= '\uFAFF' or >= '\uFF00' and <= '\uFFEF';
+
+    private sealed class SpaceRun(double width, RunProperties properties, bool breaksBefore, bool breaksAfter) : TextEmbeddedObject
     {
         public double Width => width;
-        public override LineBreakCondition BreakBefore => LineBreakCondition.BreakRestrained;
-        public override LineBreakCondition BreakAfter => LineBreakCondition.BreakRestrained;
+        public bool BreaksBefore => breaksBefore;
+        public bool BreaksAfter => breaksAfter;
+        public override LineBreakCondition BreakBefore => breaksBefore ? LineBreakCondition.BreakDesired : LineBreakCondition.BreakRestrained;
+        public override LineBreakCondition BreakAfter => breaksAfter ? LineBreakCondition.BreakDesired : LineBreakCondition.BreakRestrained;
         public override bool HasFixedSize => true;
         public override CharacterBufferReference CharacterBufferReference => new(" ", 0);
         public override int Length => 1;
@@ -350,7 +362,7 @@ internal sealed class TextFlow : IDisposable
     private static bool LooksAlike(TextRun a, TextRun b) => (a, b) switch
     {
         (TextEndOfLine, TextEndOfLine) => true,
-        (SpaceRun x, SpaceRun y) => x.Width == y.Width,
+        (SpaceRun x, SpaceRun y) => x.Width == y.Width && x.BreaksBefore == y.BreaksBefore && x.BreaksAfter == y.BreaksAfter,
         (EmojiRun x, EmojiRun y) => ReferenceEquals(x.Glyph, y.Glyph),
         (ObjectRun x, ObjectRun y) => x.Visual.LooksLike(y.Visual),
         _ => false,

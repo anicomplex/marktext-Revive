@@ -583,6 +583,19 @@ internal sealed partial class EditorView : FrameworkElement
         }
     }
 
+    /// <summary>Where the text begins that is shown at a height of the window.</summary>
+    public int OffsetAt(double y)
+    {
+        EnsureValid();
+        int offset = _anchor.Offset;
+        foreach (var placed in _placed)
+        {
+            if (placed.Y > y) break;
+            offset = placed.Origin + placed.Unit.Start;
+        }
+        return offset;
+    }
+
     public double ExtentHeight => TopPadding + _map.Total + BottomPadding;
 
     public void ScrollBy(double distance)

@@ -143,7 +143,8 @@ internal static partial class ExportDialog
         run.Margin = new Thickness(8, 0, 0, 0);
         var buttons = new DockPanel { Margin = new Thickness(20, 12, 20, 18), LastChildFill = false }.Add(run.Docked(Dock.Right), Ui.Button(services["common.cancel"], dialog.Close).Docked(Dock.Right));
         if (edited is null) buttons.Children.Add(Ui.Button(services["revive.saveAsPreset"], SavePreset).Docked(Dock.Left));
-        dialog.Content = new DockPanel().Add(buttons.Docked(Dock.Bottom), new ScrollViewer { Content = form.Panel, MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 6, 20, 6) });
+        form.Panel.Margin = new Thickness(20, 6, 20, 6);
+        dialog.Content = new DockPanel().Add(buttons.Docked(Dock.Bottom), new Border { Height = 1 }.Style(Border.BackgroundProperty, "line").Docked(Dock.Bottom), new ScrollViewer { Content = form.Panel, MaxHeight = 520, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.ShowDialog();
         window.FocusEditor();
 
@@ -184,13 +185,13 @@ internal static partial class ExportDialog
     {
         var services = window.Services;
         var dialog = Dialogs.Create(window, services["revive.managePresets"], 480);
-        var list = new StackPanel();
+        var list = new StackPanel { Margin = new Thickness(20, 12, 20, 0) };
         Fill();
         var close = Ui.Button(services["dialog.close"], dialog.Close, isPrimary: true);
         close.IsDefault = true;
         close.HorizontalAlignment = HorizontalAlignment.Right;
         close.Margin = new Thickness(20, 12, 20, 18);
-        dialog.Content = new DockPanel().Add(close.Docked(Dock.Bottom), new ScrollViewer { Content = list, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Padding = new Thickness(20, 12, 20, 0) });
+        dialog.Content = new DockPanel().Add(close.Docked(Dock.Bottom), new ScrollViewer { Content = list, MaxHeight = 420, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         dialog.ShowDialog();
         window.FocusEditor();
 

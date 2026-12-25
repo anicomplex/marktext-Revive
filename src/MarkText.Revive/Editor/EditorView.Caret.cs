@@ -174,6 +174,7 @@ internal sealed partial class EditorView
             if (CaretBounds(caret, _caretAtLineEnd) is not { } found) return;
             bounds = found;
         }
+        RevealSideways();
         if (center || IsTypewriterMode)
         {
             ScrollBy(bounds.Y + bounds.Height / 2 - ActualHeight / 2);

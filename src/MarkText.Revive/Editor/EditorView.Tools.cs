@@ -102,6 +102,7 @@ internal sealed partial class EditorView
     private void DrawOverlay()
     {
         using var dc = _overlayVisual.RenderOpen();
+        DrawSidewaysBars(dc);
         if (Services.Misspellings is not null && !Session.SourceMode) DrawMisspellings(dc);
         if (!Suggests || Session.IsReadOnly || Session.SourceMode || !IsKeyboardFocused || IsComposing || !Session.Selection.IsEmpty) return;
         if (PlacedAt(Session.Caret) is not { Unit: { Kind: UnitKind.Text or UnitKind.Blank, Leaf.Kind: not BlockKind.Heading } unit } || unit.Start != unit.End) return;

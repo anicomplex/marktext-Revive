@@ -116,7 +116,7 @@ internal sealed partial class EditorView
         StopAnimation();
         var point = e.GetPosition(this);
         e.Handled = true;
-        if (ClickDecoration(point)) return;
+        if (ClickSidewaysBar(point) || ClickDecoration(point)) return;
         bool shift = Keyboard.Modifiers.HasFlag(ModifierKeys.Shift), control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         if (e.ClickCount == 1 && !shift && TargetAt(point) is { } target)
         {
@@ -175,12 +175,18 @@ internal sealed partial class EditorView
     {
         base.OnMouseMove(e);
         var point = e.GetPosition(this);
+        if (_draggedBar is not null)
+        {
+            DragSidewaysBar(point);
+            return;
+        }
         if (!_isDragging)
         {
             UpdateHover(point);
             return;
         }
         DragTo(point);
+        RevealSideways();
         bool outside = point.Y < 0 || point.Y > ActualHeight;
         if (outside && !_autoScroll.IsEnabled)
         {
@@ -223,13 +229,18 @@ internal sealed partial class EditorView
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         base.OnMouseLeftButtonUp(e);
-        if (_isDragging) ReleaseMouseCapture();
+        if (_isDragging || _draggedBar is not null) ReleaseMouseCapture();
     }
 
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
         _isDragging = false;
+        if (_draggedBar is not null)
+        {
+            _draggedBar = null;
+            SetHoveredBar(null);
+        }
         StopAutoScroll();
     }
 
@@ -311,10 +322,19 @@ internal sealed partial class EditorView
     {
         base.OnMouseLeave(e);
         SetHoveredHeading(null);
+        if (_draggedBar is null) SetHoveredBar(null);
     }
 
     private void UpdateHover(Point point)
     {
+        var bar = SidewaysBarAt(point);
+        SetHoveredBar(bar?.State);
+        if (bar is not null)
+        {
+            Cursor = Cursors.Arrow;
+            ToolTip = null;
+            return;
+        }
         if (!Session.SourceMode && UnitUnder(point) is { } under && IsFoldable(under))
         {
             var heading = under.Unit.Leaf;
@@ -354,7 +374,11 @@ internal sealed partial class EditorView
         int lines = SystemParameters.WheelScrollLines;
         double distance = -e.Delta / 120.0 * (lines < 0 ? ActualHeight * 0.9 : lines * 33.3);
         // Touchpads send many small steps that already move smoothly. Wheel notches are eased.
-        if (e.Delta % 120 != 0 || !Palette.SmoothScrolling || !SystemParameters.ClientAreaAnimation) ScrollBy(distance);
+        if (e.Delta % 120 != 0 || !Palette.SmoothScrolling || !SystemParameters.ClientAreaAnimation)
+        {
+            ScrollBy(distance);
+            Scrolled?.Invoke();
+        }
         else Animate(distance);
     }
 
@@ -382,6 +406,7 @@ internal sealed partial class EditorView
         var anchor = _anchor;
         ScrollBy(step);
         EnsureValid();
+        Scrolled?.Invoke();
         if (_pending == 0 || anchor == _anchor) StopAnimation();
     }
 
@@ -393,16 +418,24 @@ internal sealed partial class EditorView
         CompositionTarget.Rendering -= OnFrame;
     }
 
+    /// <summary>Raised when the reader scrolls while the caret stays where it is.</summary>
+    public event Action? Scrolled;
+
+    /// <summary>Where the scroll bar was dragged to.</summary>
+    public void DragScrollTo(double offset)
+    {
+        ScrollTo(offset);
+        Scrolled?.Invoke();
+    }
+
     /// <summary>Scrolls a wide code block to the side.</summary>
     public bool ScrollSideways(Point point, double distance)
     {
         if (UnitUnder(point) is not { Unit.Kind: UnitKind.Code } placed) return false;
         var state = LayoutOf(placed.Block).Leaf(placed.Unit.Leaf);
-        double most = Math.Max(0, state.WidestLine - ((TextUnitLayout)placed.Layout).ClipWidth + CodePadding * 2);
-        double target = Math.Clamp(state.ScrollX + distance, 0, most);
-        if (most == 0) return false;
-        state.ScrollX = target;
-        Invalidate();
+        double most = MostSideways(((TextUnitLayout)placed.Layout).ClipWidth, state);
+        if (most < 1) return false;
+        ScrollCode(state, state.ScrollX + distance, most);
         return true;
     }
 }

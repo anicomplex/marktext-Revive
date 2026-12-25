@@ -5,7 +5,7 @@ using System.Windows.Threading;
 
 namespace MarkText.Revive.Shell;
 
-/// <summary>Headings of the document as a tree that follows the caret.</summary>
+/// <summary>Headings of the document as a tree that follows the caret and the reader.</summary>
 internal sealed class OutlinePanel : Grid
 {
     internal sealed class Entry(Heading heading, int depth)
@@ -19,7 +19,7 @@ internal sealed class OutlinePanel : Grid
 
     private readonly MainWindow _window;
     private readonly ObservableCollection<Entry> _rows = [];
-    private readonly ListBox _list = new() { Padding = new Thickness(0, 4, 0, 12) };
+    private readonly ListBox _list = new() { Padding = new Thickness(0, 4, 0, 0) };
     private readonly DispatcherTimer _delay = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(200) };
     private readonly HashSet<string> _collapsed = [];
     private readonly TextBlock _title = Ui.Text("", 13, "sideBarTitleColor", isBold: true), _empty = Ui.Text("", 13, "sideBarColor");
@@ -27,7 +27,7 @@ internal sealed class OutlinePanel : Grid
     private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal };
     private List<Entry> _entries = [];
     private int _version;
-    private bool _isFollowing;
+    private bool _isFollowing, _followsScroll;
 
     public OutlinePanel(MainWindow window)
     {
@@ -117,7 +117,7 @@ internal sealed class OutlinePanel : Grid
         }
         _entries = entries;
         ShowRows();
-        Follow();
+        Follow(_followsScroll);
     }
 
     private void ShowRows()
@@ -155,21 +155,24 @@ internal sealed class OutlinePanel : Grid
         Load();
     }
 
-    /// <summary>Marks the heading above the caret.</summary>
-    public void Follow()
+    /// <summary>Marks the heading above the caret or, after scrolling, above what is read.</summary>
+    public void Follow(bool isScrolling)
     {
+        _followsScroll = isScrolling;
         if (!IsVisible || _isFollowing) return;
         _isFollowing = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             _isFollowing = false;
-            if (_window.ActiveTab?.Session is not { } session) return;
-            Entry? current = null;
-            foreach (var row in _rows)
+            if (_window.ActiveTab is not { Session: { } session, View: { } view }) return;
+            int at = _followsScroll ? view.OffsetAt(80) : session.Caret, low = 0, high = _rows.Count;
+            while (low < high)
             {
-                if (row.Heading.Offset > session.Caret) break;
-                current = row;
+                int middle = (low + high) / 2;
+                if (_rows[middle].Heading.Offset <= at) low = middle + 1;
+                else high = middle;
             }
+            var current = low > 0 ? _rows[low - 1] : null;
             if (_list.SelectedItem == current) return;
             _list.SelectedItem = current;
             if (current is not null) _list.ScrollIntoView(current);

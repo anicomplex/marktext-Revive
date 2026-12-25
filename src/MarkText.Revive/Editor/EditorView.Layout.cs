@@ -218,15 +218,17 @@ internal sealed partial class EditorView
         var projection = state.Highlighter is null ? Projection.Plain(text.Text) : Highlight(state.Highlighter, text.Text, start);
         double left = CodePadding + (Palette.LineNumbers ? LineNumberWidth - CodePadding / 2 : 0), top = unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.IsPage) ? CodePadding : 0;
         double inner = Math.Max(20, width - left - CodePadding);
+        double before = replaced?.WidestLine ?? 0;
         var flow = new TextFlow(Palette, projection, role, inner, new FlowOptions
         {
             Wrap = Palette.WrapCode, Composition = composition, CompositionDisplay = composition is null ? 0 : text.FromSource(caret),
         }, replaced);
-        state.WidestLine = Math.Max(state.WidestLine, flow.WidestLine);
+        double clip = Palette.WrapCode ? double.PositiveInfinity : inner + CodePadding;
+        MeasureWidest(state, reference, flow.WidestLine, before, clip);
         return new TextUnitLayout(flow, text, new Point(left, top), unit.IsLastOfLeaf ? CodePadding : 0)
         {
             Version = _version, Width = width, BuiltStart = unit.Start, Role = role, Composition = composition, StartState = start, Language = state.Language,
-            ClipWidth = Palette.WrapCode ? double.PositiveInfinity : inner + CodePadding, ScrollX = () => state.ScrollX,
+            ClipWidth = clip, ScrollX = () => state.ScrollX,
         };
     }
 

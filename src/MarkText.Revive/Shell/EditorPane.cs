@@ -1,5 +1,6 @@
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Shell;
 using System.Windows.Threading;
 using MarkText.Revive.Editor;
 
@@ -9,7 +10,9 @@ namespace MarkText.Revive.Shell;
 internal sealed class EditorPane : Grid
 {
     private readonly AppServices _services;
-    private readonly ScrollBar _bar = new() { HorizontalAlignment = HorizontalAlignment.Right, SmallChange = 48 };
+    private readonly ScrollBar _bar = new() { HorizontalAlignment = HorizontalAlignment.Right, SmallChange = 48, Margin = new Thickness(0, 0, 0, ScrollPill.Edge) };
+    /// <summary>What is left to the edge of the window beside the scroll bar, to change the size of the window with.</summary>
+    private readonly Border _grip = new() { Width = ScrollPill.Edge, HorizontalAlignment = HorizontalAlignment.Right, Background = Brushes.Transparent, IsHitTestVisible = false };
     private double _wantedScroll = -1;
     private bool _isUpdating;
 
@@ -21,17 +24,26 @@ internal sealed class EditorPane : Grid
         Children.Add(View);
         Children.Add(Overlay);
         Children.Add(_bar);
+        Children.Add(_grip);
+        // The edge that resizes the window lies inside of it and would cover the greater part of the bar.
+        WindowChrome.SetIsHitTestVisibleInChrome(_bar, true);
         View.ScrollChanged += UpdateBar;
         View.SizeChanged += (_, _) => UpdateBar();
         View.ZoomRequested += step => services.Preferences.Set("zoom", Math.Clamp(Math.Round(services.Preferences.Number("zoom") + step * 0.1, 2), 0.5, 3));
         _bar.Scroll += (_, _) =>
         {
-            if (!_isUpdating) View.ScrollTo(_bar.Value);
+            if (!_isUpdating) View.DragScrollTo(_bar.Value);
         };
         Tools = new EditorTools(services, this);
         services.Preferences.Changed += OnPreferenceChanged;
         services.ThemeChanged += ApplyPalette;
-        Loaded += (_, _) => ApplyPalette();
+        Loaded += (_, _) =>
+        {
+            ApplyPalette();
+            if (Window.GetWindow(this) is not MainWindow) return;
+            _grip.IsHitTestVisible = true;
+            _grip.Style = (Style)FindResource("WindowGrip");
+        };
         ApplyModes();
     }
 
@@ -119,7 +131,7 @@ internal sealed class EditorPane : Grid
         _bar.LargeChange = Math.Max(1, viewport * 0.9);
         _bar.Maximum = most;
         _bar.Value = Math.Min(most, View.VerticalOffset);
-        _bar.IsEnabled = most > 0;
+        _bar.IsEnabled = _bar.IsHitTestVisible = most > 0;
         _bar.Opacity = most > 0 ? 1 : 0;
         _isUpdating = false;
         if (_wantedScroll >= 0 && viewport > 0)

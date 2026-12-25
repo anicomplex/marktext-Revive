@@ -16,6 +16,7 @@ internal sealed class CommandPalette : Grid
     private readonly TextBlock _empty = Ui.Text("", 13, "editorColor60");
     private IReadOnlyList<Item> _items = [];
     private CancellationTokenSource? _loading;
+    private Point? _mouse;
 
     public CommandPalette(MainWindow window)
     {
@@ -33,6 +34,15 @@ internal sealed class CommandPalette : Grid
         MouseLeftButtonDown += (_, _) => Close();
         _input.TextChanged += (_, _) => Filter();
         PreviewKeyDown += OnKey;
+        // The list also moves below a mouse that rests, which must not take the selection away from the keys.
+        _list.MouseMove += (_, e) =>
+        {
+            var at = e.GetPosition(this);
+            if (at == _mouse) return;
+            bool isFirst = _mouse is null;
+            _mouse = at;
+            if (!isFirst && ItemsControl.ContainerFromElement(_list, (DependencyObject)e.OriginalSource) is ListBoxItem row) row.IsSelected = true;
+        };
         _list.AddHandler(MouseLeftButtonUpEvent, new MouseButtonEventHandler((_, e) =>
         {
             if (ItemsControl.ContainerFromElement(_list, (DependencyObject)e.OriginalSource) is ListBoxItem { Tag: Item item }) Run(item);
@@ -45,6 +55,7 @@ internal sealed class CommandPalette : Grid
     {
         _loading?.Cancel();
         _items = items;
+        _mouse = null;
         _input.Tag = placeholder;
         _input.Text = "";
         Visibility = Visibility.Visible;
@@ -158,7 +169,7 @@ internal sealed class CommandPalette : Grid
                 row.Children.Add(detail);
             }
             row.Children.Add(text);
-            var container = new ListBoxItem { Content = row, Tag = item };
+            var container = new ListBoxItem { Content = row, Tag = item, Style = (Style)FindResource("Choice") };
             System.Windows.Automation.AutomationProperties.SetName(container, item.Text);
             _list.Items.Add(container);
         }
