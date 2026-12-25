@@ -95,13 +95,24 @@ public sealed partial class EditorSession
             return;
         }
         if (!_selection.IsEmpty && text.Length == 1 && TryWrapSelection(text[0])) return;
+        SmartSign? smart = null;
+        int typedEnd = 0;
+        bool followsDash = _smartDash == (Document.Version, Caret);
         Edit(kind, () =>
         {
             if (!_selection.IsEmpty) RemoveSelection();
             int caret = InsertInline(text);
             if (!_sourceMode && kind != EditKind.Composition && TryAutoClose(caret, text) is { } moved) return Selection.At(moved);
-            return Selection.At(kind == EditKind.Typing && text.Length == 1 ? AutoPair(caret, text[0]) : caret);
+            if (kind != EditKind.Typing || text.Length != 1) return Selection.At(caret);
+            if (Settings.SmartPunctuation && text[0] is '"' or '\'' && caret < Text.Length && Text[caret] == (text[0] == '"' ? '”' : '’') && _closers.Contains(caret))
+            {
+                Document.Replace(caret - 1, 2, Text[caret].ToString());
+                return Selection.At(caret);
+            }
+            (smart, typedEnd) = (SmartSignFor(caret, text[0], followsDash), caret);
+            return Selection.At(smart is null ? AutoPair(caret, text[0]) : caret);
         });
+        if (smart is { } sign) ApplySmartSign(sign, typedEnd, text[0]);
     }
 
     /// <summary>Inserts text at the caret so that it lands in the block the reader sees there.</summary>
@@ -201,6 +212,12 @@ public sealed partial class EditorSession
         if (start.Unit.Kind == UnitKind.TableRow && CellAt(start, _selection.Start) != CellAt(start, _selection.End)) return false;
         if (start.Unit.Kind is UnitKind.Code && typed is '*' or '_' or '`' or '~' or '$' && start.Unit.Leaf.Kind == BlockKind.CodeBlock) return false;
         var (from, to) = (_selection.Start, _selection.End);
+        if (typed is '"' or '\'' && Settings.SmartPunctuation && !_sourceMode && start.Unit.Kind is UnitKind.Text or UnitKind.TableRow)
+        {
+            var (source, origin, _) = CaretText(start, from);
+            int index = source.FromSource(from - origin);
+            if (!IsLiteral(source.Text, source.Text[..index], index)) (open, close) = typed == '"' ? ("“", "”") : ("‘", "’");
+        }
         Edit(EditKind.Other, () =>
         {
             Document.Insert(to, close);

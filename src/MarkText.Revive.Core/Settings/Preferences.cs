@@ -150,6 +150,7 @@ public sealed class Preferences
         PreferSetextHeadings = String("preferHeadingStyle") == "setext",
         FrontMatterType = String("frontmatterType"),
         AutoPairBracket = Is("autoPairBracket"), AutoPairMarkdown = Is("autoPairMarkdownSyntax"), AutoPairQuote = Is("autoPairQuote"),
+        SmartPunctuation = Is("smartPunctuation"),
         SoftBreakAsSpace = Is("softNewlineAsSpace"), RenderHtml = Is("isHtmlEnabled"),
     };
 

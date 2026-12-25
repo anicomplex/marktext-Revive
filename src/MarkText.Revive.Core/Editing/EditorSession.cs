@@ -20,6 +20,9 @@ public sealed record EditorSettings
     public bool AutoPairBracket { get; init; } = true;
     public bool AutoPairMarkdown { get; init; } = true;
     public bool AutoPairQuote { get; init; } = true;
+
+    /// <summary>Curly quotes, dashes and ellipses while typing.</summary>
+    public bool SmartPunctuation { get; init; }
     public bool SoftBreakAsSpace { get; init; }
     public bool RenderHtml { get; init; } = true;
 }

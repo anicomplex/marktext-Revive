@@ -226,6 +226,7 @@ internal sealed class PreferencesWindow : Window
         Switch(form, "autoPairBracket", "editor.writingBehavior.autoCloseBrackets");
         Switch(form, "autoPairMarkdownSyntax", "editor.writingBehavior.autoCompleteMarkdown", "explanations.markdownPairs");
         Switch(form, "autoPairQuote", "editor.writingBehavior.autoCloseQuotes");
+        form.Row(_services["revive.smartPunctuation"], form.Switch(P.Is("smartPunctuation"), value => P.Set("smartPunctuation", value)), _services["revive.smartPunctuationNote"]);
         Switch(form, "autoCheck", "editor.misc.autoCheck", "explanations.taskCascade");
         form.Row(T("editor.fileRepresentation.tabWidth"), form.Choice([.. Enumerable.Range(1, 4).Select(static i => (i.ToString(CultureInfo.CurrentCulture), i))], P.Int("tabSize"), value => P.Set("tabSize", value)));
 
