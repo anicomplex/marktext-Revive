@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
@@ -310,6 +311,27 @@ internal static class ShellTests
         write.GetAwaiter().GetResult();
         string page = File.ReadAllText(html);
         Check.That(page.Contains("<svg", StringComparison.Ordinal) && page.Contains("<math", StringComparison.Ordinal) && !page.Contains("<script", StringComparison.Ordinal), "the page is not complete");
+    }
+
+    /// <summary>Pages are laid out on a thread of their own, with the same code as the editor.</summary>
+    [UiTest]
+    private static void TypingGoesOnWhileAPdfIsWritten()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", string.Concat(Enumerable.Repeat(Sample[Sample.IndexOf("# Sample", StringComparison.Ordinal)..], 40)));
+        string pdf = Path.Combine(desk.Folder, "export.pdf");
+        var task = MarkText.Revive.Printing.PagePrinter.ExportPdfAsync(Exporting.JobOf(desk.Window, tab, new ExportSettings()), pdf);
+        tab.View!.Execute(static s => s.MoveTo(12));
+        int typed = 0;
+        for (var watch = Stopwatch.StartNew(); !task.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(40); typed++)
+        {
+            tab.View.Execute(s => s.TypeText(typed % 60 == 59 ? "\n" : "字x"));
+            Desk.Pause(1);
+        }
+        Check.That(task.IsCompleted, "the PDF file is not finished");
+        task.GetAwaiter().GetResult();
+        Check.That(typed > 20, $"only {typed} keys while the file was written");
+        Check.That(new FileInfo(pdf).Length > 10_000, "the PDF file is too small");
     }
 
     [UiTest]

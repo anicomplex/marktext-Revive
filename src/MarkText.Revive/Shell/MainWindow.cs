@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Shell;
+using System.Windows.Threading;
 using MarkText.Revive.Core.IO;
 using MarkText.Revive.Editor;
 
@@ -72,6 +73,7 @@ internal sealed partial class MainWindow : Window
         ApplyLayout();
         ShowActive();
         SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnMessage);
+        ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => WarmUp.Start(services.Theme, services.Preferences, VisualTreeHelper.GetDpi(this).PixelsPerDip));
         LocationChanged += (_, _) => services.SessionChanged();
         SizeChanged += (_, _) => services.SessionChanged();
     }

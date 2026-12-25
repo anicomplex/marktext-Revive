@@ -80,9 +80,6 @@ internal sealed class TextFlow : IDisposable
     /// <summary>Longer lines are wrapped even where wrapping is off, because a line cannot be virtualized horizontally.</summary>
     public const int LongestLine = 5000;
 
-    private static readonly TextFormatter s_display = TextFormatter.Create(TextFormattingMode.Display);
-    private static readonly TextFormatter s_ideal = TextFormatter.Create(TextFormattingMode.Ideal);
-
     private readonly List<Insertion> _insertions = [];
     private readonly List<Line> _lines = [];
     private readonly FlowOptions _options;
@@ -422,6 +419,11 @@ internal sealed class TextFlow : IDisposable
 
     private readonly HashSet<int> _given = [];
 
+    [ThreadStatic] private static TextFormatter? s_display, s_ideal;
+
+    private static TextFormatter TextFormatterOf(TextFormattingMode mode) =>
+        mode == TextFormattingMode.Display ? s_display ??= TextFormatter.Create(mode) : s_ideal ??= TextFormatter.Create(mode);
+
     private void Format(Palette palette, int length, TextFlow? replaced)
     {
         var properties = palette.Run(Role, InlineStyle.None, null);
@@ -429,7 +431,8 @@ internal sealed class TextFlow : IDisposable
         bool wrap = _wraps;
         double tab = palette.TabSize * palette.Measure(" ", properties).Total;
         var paragraph = new Paragraph(properties, wrap, tab, palette.Direction);
-        var formatter = palette.Formatting == TextFormattingMode.Display ? s_display : s_ideal;
+        // Must not be shared between threads, and pages are laid out on another one than the window.
+        var formatter = TextFormatterOf(palette.Formatting);
         var cache = new TextRunCache();
         TextLineBreak? lineBreak = null;
         double width = Math.Max(Width, 1), top = 0, scale = palette.PixelsPerDip;
