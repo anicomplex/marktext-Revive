@@ -34,7 +34,8 @@ MarkText Revive 是 MarkText 的 Windows 原生重写版：C#、.NET 10、WPF，
 ## 阶段 5：测试与性能 🟡
 
 - ✅ 核心测试、整应用界面测试、独立性能基准、原版对比脚本
-- 🟡 Windows Server 2025 上的完整基准数据，以及同类机器上的原版对比：CI 已能测量，结果待写入 [PERFORMANCE.md](PERFORMANCE.md)
+- ✅ Windows Server 2025 上的完整基准数据，以及同类机器上的原版对比，见 [PERFORMANCE.md](PERFORMANCE.md)
+- 🟡 启动后第一次粘贴 1 万字符：目标 50 ms，部分文本仍超出
 - ✅ 空闲内存与启动时间优化（目标 150 MB、1 秒）
 - ⬜ 在真实 Windows 11 桌面上重复测量，尤其是滚动帧率
 
