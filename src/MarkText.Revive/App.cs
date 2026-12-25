@@ -219,6 +219,12 @@ public sealed partial class App : Application
         var first = new MainWindow(_services, sessions.FirstOrDefault());
         MainWindow = first;
         if (_line.IsDebug) first.ContentRendered += (_, _) => Console.WriteLine($"Window after {(DateTime.Now - Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms, {Environment.WorkingSet >> 20} MB");
+        var cleaning = new System.Windows.Threading.DispatcherTimer(TimeSpan.FromMinutes(1), System.Windows.Threading.DispatcherPriority.ApplicationIdle, (sender, _) =>
+        {
+            ((System.Windows.Threading.DispatcherTimer)sender!).Stop();
+            _services.CleanHistory();
+        }, Dispatcher);
+        cleaning.Start();
         first.Show();
         first.RestoreTabs(new Session(tabs, sessions.Count > 0 ? Math.Min(sessions[0].Active, tabs.Count - 1) : -1, first.Folders, null));
         foreach (var session in sessions.Skip(1))

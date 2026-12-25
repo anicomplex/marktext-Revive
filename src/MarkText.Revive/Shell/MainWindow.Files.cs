@@ -324,6 +324,7 @@ internal sealed partial class MainWindow
             Notify(e.Message, isError: true);
             return false;
         }
+        Services.History.Enqueue(() => Services.History.Move(from, to));
         foreach (var tab in Services.Windows.SelectMany(static w => w.Tabs))
         {
             if (tab.Path is null) continue;
@@ -430,6 +431,7 @@ internal sealed partial class MainWindow
         if (modified.Count == 0) return true;
         string names = string.Join("\n", modified.Take(12).Select(static t => t.Path ?? t.Title)) + (modified.Count > 12 ? "\n…" : "");
         int answer = Dialogs.Ask(this, "MarkText Revive", Services["dialog.saveChanges"], names + "\n\n" + Services["dialog.changesWillBeLost"], [Services["dialog.save"], Services["dialog.dontSave"], Services["dialog.cancel"]], 0, "warning");
+        if (answer == 1) foreach (var tab in modified) tab.RememberUnsaved();
         if (answer == 1) return true;
         if (answer != 0) return false;
         foreach (var tab in modified) if (!await SaveAsync(tab)) return false;
@@ -476,6 +478,8 @@ internal sealed partial class MainWindow
         foreach (var watcher in _watchers.Values) watcher.Dispose();
         foreach (var tab in Tabs) tab.Pane?.Detach();
         _sideBar.Release();
+        // The program ends with its last window, and what was just saved is still being packed.
+        if (Services.Windows.Count == 0) Services.History.Wait(TimeSpan.FromSeconds(10));
         base.OnClosed(e);
     }
 

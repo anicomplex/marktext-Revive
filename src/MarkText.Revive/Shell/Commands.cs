@@ -46,6 +46,7 @@ internal sealed partial class MainWindow
         Toggle("file.toggle-auto-save", "menu.file.autoSave", "autoSave");
         Add("file.move-file", "menu.file.moveTo", MoveTo, HasTab);
         Add("file.rename-file", "menu.file.rename", () => Rename(ActiveTab!), HasTab);
+        Add("file.show-history", "revive.history", () => HistoryDialog.Show(this, ActiveTab?.Path));
         Add("file.import-file", "menu.file.import", () => Exporting.ImportDialog(this));
         Add("file.export-file.html", "menu.file.exportHtml", () => ExportDialog.Show(this, ActiveTab!, ExportFormat.Html), HasTab);
         Add("file.export-file.pdf", "menu.file.exportPdf", () => ExportDialog.Show(this, ActiveTab!, ExportFormat.Pdf), HasTab);
@@ -247,7 +248,7 @@ internal sealed partial class MainWindow
 
     private static readonly (string Key, string[] Items)[] s_menus =
     [
-        ("menu.file.file", ["file.new-tab", "file.new-window", "-", "file.open-file", "file.open-folder", "file.add-folder", "*recent", "-", "file.save", "file.save-as", "file.toggle-auto-save", "-", "file.move-file", "file.rename-file", "-", "file.import-file", "*export", "*pandoc", "file.print", "-", "file.preferences", "-", "file.close-tab", "file.close-window", "-", "file.quit"]),
+        ("menu.file.file", ["file.new-tab", "file.new-window", "-", "file.open-file", "file.open-folder", "file.add-folder", "*recent", "-", "file.save", "file.save-as", "file.toggle-auto-save", "-", "file.move-file", "file.rename-file", "file.show-history", "-", "file.import-file", "*export", "*pandoc", "file.print", "-", "file.preferences", "-", "file.close-tab", "file.close-window", "-", "file.quit"]),
         ("menu.edit.edit", ["edit.undo", "edit.redo", "-", "edit.cut", "edit.copy", "edit.paste", "-", "edit.copy-as-rich", "edit.copy-as-html", "edit.paste-as-plaintext", "-", "edit.select-all", "-", "edit.duplicate", "edit.create-paragraph", "edit.delete-paragraph", "-", "edit.find", "edit.find-next", "edit.find-previous", "edit.replace", "-", "edit.find-in-folder", "-", "*lineEnding"]),
         ("menu.paragraph.title", ["paragraph.heading-1", "paragraph.heading-2", "paragraph.heading-3", "paragraph.heading-4", "paragraph.heading-5", "paragraph.heading-6", "-", "paragraph.upgrade-heading", "paragraph.degrade-heading", "-", "paragraph.table", "paragraph.code-fence", "paragraph.quote-block", "*alerts", "paragraph.math-formula", "paragraph.html-block", "-", "paragraph.order-list", "paragraph.bullet-list", "paragraph.task-list", "-", "paragraph.loose-list-item", "-", "paragraph.paragraph", "paragraph.horizontal-line", "paragraph.front-matter", "paragraph.table-of-contents"]),
         ("menu.format.format", ["format.strong", "format.emphasis", "format.underline", "-", "format.superscript", "format.subscript", "format.highlight", "-", "format.inline-code", "format.inline-math", "-", "format.strike", "format.hyperlink", "format.image", "-", "format.clear-format"]),

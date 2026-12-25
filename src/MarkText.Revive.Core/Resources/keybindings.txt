@@ -103,3 +103,4 @@ window.open-theme-folder
 file.export-file.image	
 file.export-with-preset	
 file.manage-export-presets	
+file.show-history	

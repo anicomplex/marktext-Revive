@@ -16,6 +16,9 @@ internal sealed class DocumentTab : INotifyPropertyChanged
     private SessionTab? _unloaded;
     private CancellationTokenSource? _counting;
 
+    /// <summary>The text in the file as this program last saw it, and the one that went into the history last.</summary>
+    private Rope? _onDisk, _inHistory;
+
     /// <summary>A tab whose text is read when it is shown for the first time.</summary>
     public DocumentTab(AppServices services, SessionTab stored)
     {
@@ -114,6 +117,7 @@ internal sealed class DocumentTab : INotifyPropertyChanged
         if (IsLoaded) return;
         Format = format;
         Baseline = baseline;
+        _onDisk = saved;
         var document = new TextDocument(text);
         if (saved is null && stored.HasDraft) document.MarkUnsaved();
         Attach(document, blocks);
@@ -233,8 +237,18 @@ internal sealed class DocumentTab : INotifyPropertyChanged
             else session.Document.Insert(kept, adjusted.ToString(kept, adjusted.Length - kept));
             session.Select(Math.Min(selection.Anchor, adjusted.Length), Math.Min(selection.Active, adjusted.Length));
         }
-        var (text, format) = (session.Text, Format);
-        Baseline = await Task.Run(() => TextFile.Save(path, text, format));
+        var (text, format, baseline, before) = (session.Text, Format, Baseline, path == Path ? _onDisk : null);
+        var defaults = _services.Preferences.NewFile;
+        bool keepsHistory = _services.Preferences.Is("history");
+        var found = DateTime.UtcNow;
+        Baseline = await Task.Run(() =>
+        {
+            if (keepsHistory) (before, found) = Replaced(path, before, baseline, defaults);
+            return TextFile.Save(path, text, format);
+        });
+        _onDisk = text;
+        if (before is not null && before != _inHistory) Remember(path, before, VersionKind.Found, found);
+        Remember(path, text, isExplicit ? VersionKind.Saved : VersionKind.Automatic, DateTime.UtcNow);
         session.Document.MarkSaved(text);
         HasConflict = false;
         SetPath(path);
@@ -242,6 +256,53 @@ internal sealed class DocumentTab : INotifyPropertyChanged
         _wasModified = IsModified;
         Raise(nameof(IsModified));
         _services.SessionChanged();
+    }
+
+    // ---- History -----------------------------------------------------------------------------------------------
+
+    /// <summary>What a file contains before it is written, from the disk when somebody else has changed it.</summary>
+    private static (Rope? Text, DateTime Written) Replaced(string path, Rope? known, DiskBaseline baseline, FileFormat defaults)
+    {
+        try
+        {
+            if (!File.Exists(path)) return (null, default);
+            if (known is not null && baseline.IsUnchanged(path)) return (known, baseline.WrittenUtc);
+            var file = TextFile.Load(path, defaults);
+            return (file.Text, file.Baseline.WrittenUtc);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return (null, default); }
+    }
+
+    private void Remember(string path, Rope text, VersionKind kind, DateTime utc)
+    {
+        if (!_services.Preferences.Is("history")) return;
+        _inHistory = text;
+        int days = _services.Preferences.Int("historyDays");
+        _services.History.Enqueue(() => _services.History.Add(path, text, kind, utc, days));
+    }
+
+    /// <summary>Keeps a text that is given up without being saved.</summary>
+    public void RememberUnsaved()
+    {
+        if (Path is not null && IsModified && Session is { } session) Remember(Path, session.Text, VersionKind.Unsaved, DateTime.UtcNow);
+    }
+
+    /// <summary>Takes over an old text as one edit, which can be undone and is not saved yet.</summary>
+    public void Restore(string text)
+    {
+        if (Session is not { } session) return;
+        if (!Format.IsMixed) text = EditorSession.NormalizeNewlines(text);
+        if (Difference(session.Text.ToString(), text) is { } edit) Take(session, edit);
+    }
+
+    private static void Take(EditorSession session, (int Start, int Removed, string Inserted) edit)
+    {
+        var selection = session.Selection;
+        session.Document.SealUndo();
+        session.Document.Replace(edit.Start, edit.Removed, edit.Inserted);
+        session.Document.SealUndo();
+        var moved = new TextChange(edit.Start, edit.Removed, edit.Inserted.Length);
+        session.Select(Math.Clamp(moved.Map(selection.Anchor), 0, session.Text.Length), Math.Clamp(moved.Map(selection.Active), 0, session.Text.Length));
     }
 
     public void SetPath(string path)
@@ -290,12 +351,11 @@ internal sealed class DocumentTab : INotifyPropertyChanged
         if (session.Text != before && encoding is null) return;
         if (change is { } edit)
         {
-            var selection = session.Selection;
-            session.Document.SealUndo();
-            session.Document.Replace(edit.Start, edit.Removed, edit.Inserted);
-            var moved = new TextChange(edit.Start, edit.Removed, edit.Inserted.Length);
-            session.Select(Math.Clamp(moved.Map(selection.Anchor), 0, session.Text.Length), Math.Clamp(moved.Map(selection.Active), 0, session.Text.Length));
+            if (IsModified) RememberUnsaved();
+            else if (before != _inHistory) Remember(path, before, VersionKind.Found, Baseline.WrittenUtc);
+            Take(session, edit);
         }
+        _onDisk = session.Text;
         Format = file.Format;
         Baseline = file.Baseline;
         HasConflict = false;

@@ -262,6 +262,30 @@ internal sealed class PreferencesWindow : Window
         Switch(form, "autoNormalizeLineEndings", "editor.misc.autoNormalizeLineEndings");
         form.Row(T("editor.fileRepresentation.trailingNewlines.title"), form.Choice(
             [(T("editor.fileRepresentation.trailingNewlines.trimAll"), 0), (T("editor.fileRepresentation.trailingNewlines.ensureOne"), 1), (T("editor.fileRepresentation.trailingNewlines.preserve"), 2), (T("editor.fileRepresentation.trailingNewlines.doNothing"), 3)], P.Int("trimTrailingNewline"), value => P.Set("trimTrailingNewline", value)));
+
+        HistoryPart(form);
+    }
+
+    private void HistoryPart(Form form)
+    {
+        form.Title(_services["revive.historyTitle"], _services["revive.historyNote"]);
+        form.Row(_services["revive.historyKeep"], form.Switch(P.Is("history"), value => P.Set("history", value)));
+        (string, int)[] ages = [(_services.Texts.Format("revive.days", ("count", "30")), 30), (_services.Texts.Format("revive.days", ("count", "90")), 90), (_services.Texts.Format("revive.days", ("count", "365")), 365), (_services["revive.unlimited"], 0)];
+        form.Row(_services["revive.historyDays"], form.Choice(ages, P.Int("historyDays"), value => P.Set("historyDays", value)));
+        form.Row(_services["revive.historySize"], form.Choice([("100 MB", 100), ("500 MB", 500), ("2 GB", 2048)], P.Int("historyMegabytes"), value => P.Set("historyMegabytes", value)));
+        var size = Ui.Text("", 12, "editorColor60");
+        size.Margin = new Thickness(0, 0, 12, 0);
+        size.VerticalAlignment = VerticalAlignment.Center;
+        var clear = Ui.Button(_services["revive.historyClear"], async () =>
+        {
+            if (Dialogs.Ask(this, _services["revive.historyTitle"], _services["revive.historyClearQuestion"], null, [_services["revive.historyClear"], _services["common.cancel"]], 1, "warning") != 0) return;
+            await _services.History.Enqueue(_services.History.Clear);
+            Measure();
+        });
+        form.Row(_services["revive.historyUsed"], new StackPanel { Orientation = Orientation.Horizontal }.Add(size, clear));
+        Measure();
+
+        async void Measure() => size.Text = (await _services.History.Ask(_services.History.Size, 0) / 1048576.0).ToString("0.0", CultureInfo.CurrentCulture) + " MB";
     }
 
     private void MarkdownPage(Form form)

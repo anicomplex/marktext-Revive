@@ -24,6 +24,7 @@ internal sealed class AppServices
         if (isFirstRun) ImportOriginal();
         Texts = new Localization(Preferences.String("language"));
         Sessions = new SessionStore(dataFolder);
+        History = new HistoryStore(Path.Combine(dataFolder, "history"));
         Recent = new RecentList(Path.Combine(dataFolder, "recent.json"));
         Editor = new EditorServices { Text = key => Texts[key] };
         Presets = new Core.Export.ExportPresets(Path.Combine(dataFolder, "export-presets.json"));
@@ -42,6 +43,7 @@ internal sealed class AppServices
     public Keybindings Keybindings { get; }
     public Localization Texts { get; private set; }
     public SessionStore Sessions { get; }
+    public HistoryStore History { get; }
     public RecentList Recent { get; }
     public ThemeFolder Themes { get; }
     public Core.Export.ExportPresets Presets { get; }
@@ -166,6 +168,14 @@ internal sealed class AppServices
             brush.Freeze();
             resources[name] = brush;
         }
+    }
+
+    // ---- History -----------------------------------------------------------------------------------------------
+
+    public Task CleanHistory()
+    {
+        var (days, most) = (Preferences.Int("historyDays"), Math.Max(10L, Preferences.Int("historyMegabytes")) << 20);
+        return History.Enqueue(() => History.Clean(DateTime.UtcNow, days, most));
     }
 
     // ---- Session -----------------------------------------------------------------------------------------------

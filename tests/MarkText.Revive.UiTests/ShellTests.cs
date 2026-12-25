@@ -453,6 +453,89 @@ internal static class ShellTests
         });
     }
 
+    [UiTest]
+    private static void AboutNamesTheAuthors()
+    {
+        using var desk = new Desk(static s => s.Preferences.Set("language", "zh-CN"));
+        Desk.InDialog(() => desk.Run("help.about"), static dialog =>
+        {
+            Desk.CheckTexts(dialog, "the dialog about the program");
+            string text = string.Join('\n', Desk.Find<TextBlock>(dialog).Select(static t => t.Text));
+            Check.That(text.Contains("anicomplex", StringComparison.Ordinal) && text.Contains("基于 MarkText，感谢 Luo Ran", StringComparison.Ordinal), text);
+            Desk.Shot("dialog-about");
+        });
+    }
+
+    [UiTest]
+    private static void OldVersionsCanBeRestored()
+    {
+        using var desk = new Desk();
+        const string First = "# Plan\r\n\r\nThe quick brown fox\r\n\r\nend\r\n";
+        var tab = desk.Open("plan.md", First);
+        Replace("quick", "slow");
+        Save();
+        Replace("brown", "red");
+        Save();
+        Check.Equal("Saved:The slow red fox|Saved:The slow brown fox|Found:The quick brown fox", Versions(), "versions");
+
+        // Another program writes, then the user gives up changes.
+        File.WriteAllText(tab.Path!, First.Replace("fox", "wolf", StringComparison.Ordinal));
+        var reload = desk.Window.ReloadAsync(tab);
+        Desk.Wait(() => reload.IsCompleted, "reading the file again");
+        Replace("wolf", "bear");
+        tab.RememberUnsaved();
+        Check.That(Versions().StartsWith("Unsaved:The quick brown bear|Saved:The slow red fox|", StringComparison.Ordinal), Versions());
+
+        Desk.InDialog(() => HistoryDialog.Show(desk.Window, tab.Path), dialog =>
+        {
+            Desk.Pause(400);
+            var list = Desk.Find<ListBox>(dialog).First();
+            Check.Equal(4, list.Items.Count, "rows");
+            list.SelectedIndex = 3;
+            Desk.Pause(400);
+            Desk.CheckTexts(dialog, "the history");
+            var texts = Desk.Find<ComparedRow>(dialog).Select(static r => new System.Windows.Documents.TextRange(Desk.Find<TextBlock>(r).Last().ContentStart, Desk.Find<TextBlock>(r).Last().ContentEnd).Text).ToList();
+            Check.That(texts.Contains("The quick brown fox") && texts.Contains("The quick brown bear"), string.Join('|', texts));
+            Desk.Shot("dialog-history");
+            Desk.Find<ComboBox>(dialog).Last(static b => b.Items.Count == 2 && b.Width < 200).SelectedIndex = 1;
+            Desk.Pause(400);
+            Desk.Shot("dialog-history-content");
+            Desk.Find<Button>(dialog).First(static b => Equals(b.Content, "Restore")).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        });
+        Desk.Settle();
+        Check.Equal(First.ReplaceLineEndings("\n"), tab.Session!.Text.ToString(), "text after restoring");
+        Check.That(tab.IsModified, "nothing may be written without the user");
+        tab.View!.Execute(static s => s.Undo());
+        Check.That(tab.Session.Text.ToString().Contains("bear", StringComparison.Ordinal), "undo brings the text back");
+        Save();
+
+        // The versions follow the file, and nothing is kept when the user does not want it.
+        string moved = Path.Combine(desk.Folder, "other.md");
+        int count = Versions().Split('|').Length;
+        Check.That(desk.Window.MoveFile(tab.Path!, moved), "moving the file");
+        Check.Equal(count, Versions().Split('|').Length, "versions after moving");
+        desk.Services.Preferences.Set("history", false);
+        Replace("bear", "cat");
+        Save();
+        Check.Equal(count, Versions().Split('|').Length, "versions while it is off");
+
+        void Replace(string from, string to) => tab.View!.Execute(s => s.ReplaceRange(s.Text.ToString().IndexOf(from, StringComparison.Ordinal), s.Text.ToString().IndexOf(from, StringComparison.Ordinal) + from.Length, to));
+
+        void Save()
+        {
+            var save = desk.Window.SaveAsync(tab);
+            Desk.Wait(() => save.IsCompleted, "saving");
+            Check.That(save.Result, "not saved");
+        }
+
+        string Versions()
+        {
+            var versions = desk.Services.History.Ask(() => desk.Services.History.VersionsOf(tab.Path!), []);
+            Desk.Wait(() => versions.IsCompleted, "the versions");
+            return string.Join('|', versions.Result.Select(static v => $"{v.Kind}:{HistoryStore.Read(v)!.Split('\n')[2]}"));
+        }
+    }
+
     /// <summary>Pages are laid out on a thread of their own, with the same code as the editor.</summary>
     [UiTest]
     private static void TypingGoesOnWhileAPdfIsWritten()
