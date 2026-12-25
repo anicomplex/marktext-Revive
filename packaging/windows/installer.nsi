@@ -37,6 +37,8 @@ VIAddVersionKey "LegalCopyright" "MarkText Revive by anicomplex, based on MarkTe
 !define MUI_ICON "..\..\src\MarkText.Revive\Assets\icon.ico"
 !define MUI_UNICON "..\..\src\MarkText.Revive\Assets\icon.ico"
 !define MUI_ABORTWARNING
+!define MUI_WELCOMEFINISHPAGE_BITMAP "sidebar.bmp"
+!define MUI_WELCOMEPAGE_TEXT "$(TEXT_WELCOME)"
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_LANGDLL_ALLLANGUAGES
 !define MUI_LANGDLL_REGISTRY_ROOT HKCU
@@ -44,6 +46,7 @@ VIAddVersionKey "LegalCopyright" "MarkText Revive by anicomplex, based on MarkTe
 !define MUI_LANGDLL_REGISTRY_VALUENAME "InstallerLanguage"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${EXE}"
 
+!insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_LICENSE "..\..\LICENSE"
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_DIRECTORY
@@ -76,6 +79,15 @@ VIAddVersionKey "LegalCopyright" "MarkText Revive by anicomplex, based on MarkTe
 !insertmacro Text SEC_DESKTOP "Desktop shortcut" "桌面快捷方式"
 !insertmacro Text TEXT_RUNNING "MarkText Revive is still running. Please save your documents and close it, then choose Retry." "MarkText Revive 正在运行。请保存文档并关闭程序，然后点击“重试”。"
 !insertmacro Text TEXT_64BIT "This version needs 64-bit Windows 10 or Windows 11." "此版本需要 64 位的 Windows 10 或 Windows 11。"
+
+LangString TEXT_WELCOME ${LANG_ENGLISH} "MarkText Revive is a native Markdown editor for Windows, written in C# and WPF. It contains no Electron and no browser engine.$\r$\n$\r$\nIt is a rewrite of the open-source editor MarkText, which can stay installed next to it.$\r$\n$\r$\nYou need no administrator rights and no separate .NET. Your documents stay on this computer."
+LangString TEXT_WELCOME ${LANG_SIMPCHINESE} "MarkText Revive 是 Windows 原生的 Markdown 编辑器，使用 C# 和 WPF 编写，不含 Electron，也不内置浏览器内核。$\r$\n$\r$\n它由开源编辑器 MarkText 重写而来，可以与原版同时安装。$\r$\n$\r$\n安装不需要管理员权限，也不需要另装 .NET。文档只保存在你的电脑上。"
+LangString TEXT_WELCOME ${LANG_TRADCHINESE} "MarkText Revive 是 Windows 原生的 Markdown 編輯器，以 C# 和 WPF 編寫，不含 Electron，也不內建瀏覽器核心。$\r$\n$\r$\n它由開放原始碼編輯器 MarkText 重寫而來，可以與原版同時安裝。$\r$\n$\r$\n安裝不需要系統管理員權限，也不需要另外安裝 .NET。文件只保存在你的電腦上。"
+LangString TEXT_WELCOME ${LANG_JAPANESE} "MarkText Revive は、C# と WPF で書かれた Windows ネイティブの Markdown エディターです。Electron もブラウザーエンジンも含みません。$\r$\n$\r$\nオープンソースのエディター MarkText を書き直したもので、元の版と同時にインストールできます。$\r$\n$\r$\n管理者権限も .NET の別途インストールも不要です。文書はこのコンピューターに保存されます。"
+LangString TEXT_WELCOME ${LANG_KOREAN} "MarkText Revive는 C#과 WPF로 작성된 Windows 네이티브 Markdown 편집기입니다. Electron과 브라우저 엔진을 포함하지 않습니다.$\r$\n$\r$\n오픈 소스 편집기 MarkText를 다시 작성한 것으로, 원래 버전과 함께 설치할 수 있습니다.$\r$\n$\r$\n관리자 권한이나 별도의 .NET 설치가 필요하지 않습니다. 문서는 이 컴퓨터에 저장됩니다."
+LangString TEXT_WELCOME ${LANG_GERMAN} "MarkText Revive ist ein nativer Markdown-Editor für Windows, geschrieben in C# und WPF. Er enthält weder Electron noch eine Browser-Engine.$\r$\n$\r$\nEr ist eine Neufassung des quelloffenen Editors MarkText, der daneben installiert bleiben kann.$\r$\n$\r$\nAdministratorrechte und eine eigene .NET-Installation sind nicht nötig. Ihre Dokumente bleiben auf diesem Computer."
+LangString TEXT_WELCOME ${LANG_FRENCH} "MarkText Revive est un éditeur Markdown natif pour Windows, écrit en C# et WPF. Il ne contient ni Electron ni moteur de navigateur.$\r$\n$\r$\nC'est une réécriture de l'éditeur libre MarkText, qui peut rester installé à côté.$\r$\n$\r$\nAucun droit d'administrateur ni installation séparée de .NET n'est nécessaire. Vos documents restent sur cet ordinateur."
+LangString TEXT_WELCOME ${LANG_SPANISH} "MarkText Revive es un editor de Markdown nativo para Windows, escrito en C# y WPF. No contiene Electron ni un motor de navegador.$\r$\n$\r$\nEs una reescritura del editor de código abierto MarkText, que puede seguir instalado al mismo tiempo.$\r$\n$\r$\nNo necesita permisos de administrador ni instalar .NET por separado. Sus documentos permanecen en este equipo."
 
 !insertmacro GetSize
 !insertmacro RefreshShellIcons
@@ -166,7 +178,7 @@ Section "$(SEC_APP)" SecApp
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}" "FriendlyAppName" "${NAME}"
   WriteRegStr HKCU "Software\Classes\Applications\${EXE}\shell\open\command" "" '"$INSTDIR\${EXE}" "%1"'
   WriteRegStr HKCU "Software\MarkText Revive\Capabilities" "ApplicationName" "${NAME}"
-  WriteRegStr HKCU "Software\MarkText Revive\Capabilities" "ApplicationDescription" "Markdown editor"
+  WriteRegStr HKCU "Software\MarkText Revive\Capabilities" "ApplicationDescription" "Native Markdown editor for Windows"
   WriteRegStr HKCU "Software\RegisteredApplications" "${NAME}" "Software\MarkText Revive\Capabilities"
 SectionEnd
 

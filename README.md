@@ -1,6 +1,21 @@
+# MarkText Revive
+
+**A native Markdown editor for Windows, written in C# and WPF.** It is a rewrite of [MarkText](https://github.com/marktext/marktext) without Electron, WebView2 or any other browser engine, and keeps its WYSIWYG editing, shortcuts and themes.
+
+**Windows 原生的 Markdown 编辑器，使用 C# 和 WPF 编写。** 由 MarkText 重写而来，不含 Electron、WebView2 或其他浏览器内核，保留原版的所见即所得编辑、快捷键和主题。
+
+- For Windows 11 x64, with packages for ARM64. No separate .NET installation is needed. / 适用于 Windows 11 x64，也有 ARM64 的包，不需要另装 .NET。
+- User guide / 使用说明: [English](docs/README.md), [简体中文](docs/README.zh-CN.md)
+- [Changes](CHANGELOG.md), [roadmap](ROADMAP.md), [feature parity](FEATURE_PARITY.md), [measurements](PERFORMANCE.md), [architecture](ARCHITECTURE.md)
+- By anicomplex, based on MarkText by Luo Ran and contributors. [MIT License](LICENSE)
+
+The rewrite is developed on the branch `feature/windows-native-rewrite`. The Electron version is still in this repository, unchanged; the rest of this page is its original README.
+
+---
+
 <p align="center"><img src="docs/assets/logo-small.png" alt="MarkText" width="100" height="100"></p>
 
-<h1 align="center">MarkText</h1>
+<h2 align="center">MarkText (Electron version)</h2>
 
 <div align="center">
   <a href="https://twitter.com/intent/tweet?via=marktextme&url=https://github.com/marktext/marktext/&text=What%20do%20you%20want%20to%20say%20to%20app?&hashtags=happyMarkText">
@@ -14,8 +29,6 @@
 </div>
 
 <br>
-
-> **MarkText Revive** is a native rewrite of MarkText for Windows 11 in C# and WPF, without Electron or a browser engine. It is developed on the branch `feature/windows-native-rewrite` next to the Electron version, which is unchanged. See the user guide ([English](docs/README.md), [简体中文](docs/README.zh-CN.md)), the [roadmap](ROADMAP.md), the [feature parity table](FEATURE_PARITY.md) and the [measurements](PERFORMANCE.md).
 
 <div align="center">
   <!-- License -->

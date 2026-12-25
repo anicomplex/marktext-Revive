@@ -2,6 +2,8 @@
 
 [简体中文](README.zh-CN.md)
 
+MarkText Revive is a native Markdown editor for Windows, written in C# and WPF, without Electron or a browser engine.
+
 For Windows 11 x64, with packages for ARM64 as well. No separate .NET installation is needed.
 
 ## Install

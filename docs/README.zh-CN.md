@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+MarkText Revive 是 Windows 原生的 Markdown 编辑器，使用 C# 和 WPF 编写，不含 Electron，也不内置浏览器内核。
+
 适用于 Windows 11 x64（ARM64 也有对应的包）。不需要另装 .NET。
 
 ## 安装
