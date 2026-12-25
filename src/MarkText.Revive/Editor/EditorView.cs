@@ -110,6 +110,8 @@ internal sealed partial class EditorView : FrameworkElement
         UpdateColumn();
         if (before != ColumnWidth) Reset();
         else Invalidate();
+        // The window shows its new size with this very frame, so the text must not follow one frame later.
+        if (info.PreviousSize.Width > 0) EnsureValid();
     }
 
     private void UpdateColumn()

@@ -112,8 +112,8 @@ internal static class Ui
         DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
     }
 
-    /// <summary>Common look of all windows of the application.</summary>
-    public static void Prepare(Window window, AppServices services)
+    /// <summary>Common look of all windows of the application. A window with a caption of its own sets its chrome before.</summary>
+    public static void Prepare(Window window, AppServices services, Func<double>? sideWidth = null)
     {
         window.Icon = AppServices.AppIcon;
         window.FontFamily = Editor.Fonts.Interface;
@@ -122,6 +122,7 @@ internal static class Ui
         TextOptions.SetTextFormattingMode(window, TextFormattingMode.Display);
         window.Style(Control.BackgroundProperty, "editorBgColor").Style(Control.ForegroundProperty, "editorColor");
         window.SourceInitialized += (_, _) => ApplyFrame(window, services.Theme.IsDark);
+        WindowSurface.Attach(window, services, sideWidth);
         services.ThemeChanged += Follow;
         window.Closed += (_, _) => services.ThemeChanged -= Follow;
 
