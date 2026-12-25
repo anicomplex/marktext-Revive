@@ -11,7 +11,7 @@ using Microsoft.Win32;
 
 namespace MarkText.Revive.Shell;
 
-/// <summary>Everything that turns a document into something else: HTML, PDF, paper and the formats of Pandoc.</summary>
+/// <summary>Everything that turns a document into something else: HTML, PDF, pictures, paper and the formats of Pandoc.</summary>
 internal static class Exporting
 {
     private static string TitleOf(DocumentTab tab)
@@ -34,26 +34,84 @@ internal static class Exporting
         return null;
     }
 
-    private static void Report(MainWindow window, string path, bool linksMedia = false)
+    private static void Report(MainWindow window, string path, bool linksMedia = false, string after = "")
     {
+        if (after == "open") window.Start(path);
+        else if (after == "folder") window.ShowInExplorer(path);
         string text = window.Services.Texts.Format(linksMedia ? "store.editor.exportLinkedMediaMessage" : "store.editor.exportSuccessMessage", ("name", Path.GetFileName(path)));
         window.Notify(text, false, (window.Services["revive.openFile"], () => window.Start(path)), (window.Services["contextMenu.tabs.showInFolder"], () => window.ShowInExplorer(path)));
     }
 
     private static void Fail(MainWindow window, string type, Exception error) => window.Notify($"{window.Services.Texts.Format("editor.export.failed", ("type", type))}: {error.Message}", isError: true);
 
-    // ---- HTML --------------------------------------------------------------------------------------------------
+    private static bool IsExportError(Exception e) => e is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException or OutOfMemoryException;
 
-    public static async void Html(MainWindow window, DocumentTab tab, ExportSettings settings, string? themeCss)
+    // ---- One click ---------------------------------------------------------------------------------------------
+
+    public static string LabelOf(AppServices services, ExportFormat format) => format switch { ExportFormat.Html => "HTML", ExportFormat.Pdf => "PDF", _ => services["revive.image"] };
+
+    /// <summary>Exports with settings that were saved. Only a file that the same preset has written is replaced without a question.</summary>
+    public static async void Run(MainWindow window, DocumentTab tab, ExportPreset preset)
     {
-        if (AskPath(window, tab, "HTML", ".html") is not { } path) return;
+        var services = window.Services;
+        string? path = preset.PathFor(tab.Path);
+        if (path is not null && !preset.HasWritten(path) && File.Exists(path)
+            && Dialogs.Ask(window, preset.Name, services.Texts.Format("revive.replaceFile", ("name", Path.GetFileName(path))), path, [services["revive.replace"], services["common.cancel"]], 1, "warning") != 0) return;
+        if (await ExportAsync(window, tab, preset.Format, preset.Settings, path) is not { } written || preset.Settings.Folder.Length == 0) return;
+        preset.Remember(written);
+        try { services.Presets.Save(); }
+        catch (Exception e) when (IsExportError(e)) { }
+    }
+
+    /// <summary>Writes the document into a file and says so. Without a path it asks for one. Returns the first file, or null when there is none.</summary>
+    public static async Task<string?> ExportAsync(MainWindow window, DocumentTab tab, ExportFormat format, ExportSettings settings, string? path = null)
+    {
+        string label = LabelOf(window.Services, format);
+        path ??= AskPath(window, tab, label, ExportPreset.ExtensionOf(format));
+        if (path is null || string.Equals(path, tab.Path, StringComparison.OrdinalIgnoreCase)) return null;
         try
         {
-            await WriteHtmlAsync(window, tab, settings, themeCss, path);
-            Report(window, path);
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            if (format == ExportFormat.Html)
+            {
+                // Style sheets of the user for HTML files, as the original has them.
+                string? own = File.Exists(settings.Theme) ? await File.ReadAllTextAsync(settings.Theme) : null;
+                await WriteHtmlAsync(window, tab, settings, own, path);
+            }
+            else if (format == ExportFormat.Pdf) await WithProgress(window, "menu.file.exportPdf", (progress, stop) => PagePrinter.ExportPdfAsync(JobOf(window, tab, settings), path, progress, stop));
+            else
+            {
+                List<string> files = [];
+                await WithProgress(window, "revive.exportImage", async (progress, stop) => files = await PagePrinter.ExportImagesAsync(JobOf(window, tab, settings with { Theme = settings.ImageTheme }), path, progress, stop));
+                if (files.Count > 1) window.Notify(window.Services.Texts.Format("revive.severalImages", ("count", files.Count.ToString(System.Globalization.CultureInfo.CurrentCulture))));
+                path = files[0];
+            }
+            Report(window, path, after: settings.After);
+            return path;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Fail(window, "HTML", e); }
+        catch (OperationCanceledException) { }
+        catch (Exception e) when (IsExportError(e)) { Fail(window, label, e); }
+        return null;
     }
+
+    /// <summary>Shows how far something is, with a button to stop it.</summary>
+    private static async Task WithProgress(MainWindow window, string title, Func<IProgress<double>, CancellationToken, Task> work)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var services = window.Services;
+        var bar = new ProgressBar { Height = 3, Maximum = 1, Width = 260, Margin = new Thickness(0, 10, 0, 10) };
+        var card = Ui.Card(new StackPanel().Add(Ui.Text(services[title].TrimEnd('…', '.') + "…", 13, "floatFontColor"), bar, Ui.Button(services["common.cancel"], cancellation.Cancel)), 8, new Thickness(14));
+        // A short document is finished before anybody could read this.
+        var delay = Task.Delay(700).ContinueWith(_ => window.Notifications.Children.Add(card), cancellation.Token, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
+        try { await work(new Progress<double>(value => bar.Value = value), cancellation.Token); }
+        finally
+        {
+            await cancellation.CancelAsync();
+            window.Notifications.Children.Remove(card);
+        }
+    }
+
+    // ---- HTML --------------------------------------------------------------------------------------------------
 
     public static Task WriteHtmlAsync(MainWindow window, DocumentTab tab, ExportSettings settings, string? themeCss, string path)
     {
@@ -117,31 +175,6 @@ internal static class Exporting
         var services = window.Services;
         var session = tab.Session!;
         return new PrintJob(session.Text, session.Markdown.Options, session.Settings, services.Preferences.Copy(), settings, services.Editor, TitleOf(tab), tab.Folder, services.Texts.Language, ThemeOf(services, settings));
-    }
-
-    public static async void Pdf(MainWindow window, DocumentTab tab, ExportSettings settings)
-    {
-        if (AskPath(window, tab, "PDF", ".pdf") is not { } path) return;
-        using var cancellation = new CancellationTokenSource();
-        var services = window.Services;
-        var bar = new ProgressBar { Height = 3, Maximum = 1, Width = 260 };
-        var cancel = Ui.Button(services["common.cancel"], cancellation.Cancel);
-        var card = Ui.Card(new StackPanel().Add(Ui.Text($"{services["menu.file.exportPdf"]}…", 13, "floatFontColor"), bar, cancel), 8, new Thickness(14));
-        bar.Margin = new Thickness(0, 10, 0, 10);
-        // A short document is finished before anybody could read this.
-        var delay = Task.Delay(700).ContinueWith(_ => window.Notifications.Children.Add(card), cancellation.Token, TaskContinuationOptions.None, TaskScheduler.FromCurrentSynchronizationContext());
-        try
-        {
-            await PagePrinter.ExportPdfAsync(JobOf(window, tab, settings), path, new Progress<double>(value => bar.Value = value), cancellation.Token);
-            Report(window, path);
-        }
-        catch (OperationCanceledException) { }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException) { Fail(window, "PDF", e); }
-        finally
-        {
-            cancellation.Cancel();
-            window.Notifications.Children.Remove(card);
-        }
     }
 
     public static async void Print(MainWindow window, DocumentTab tab)

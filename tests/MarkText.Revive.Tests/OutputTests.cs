@@ -202,4 +202,84 @@ public class OutputTests
         Assert.Contains("+tex_math_single_backslash", Pandoc.Reader(MarkdownOptions.Default with { TexMathSingleBackslash = true }, null), StringComparison.Ordinal);
         Assert.Contains("+superscript+subscript", Pandoc.Reader(MarkdownOptions.Default with { SuperSubScript = true }, null), StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(7, 5)]
+    [InlineData(300, 700)]
+    public void PicturesHaveEveryPixel(int width, int height)
+    {
+        byte[] pixels = new byte[4 * width * height];
+        var random = new Random(1);
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = i / 4 % 50 < 25 ? (byte)(i / 900) : (byte)random.Next(256);
+        using var stream = new MemoryStream();
+        using (var png = new PngWriter(stream, width, height, 2))
+        {
+            for (int y = 0; y < height; y += 3) png.Write(pixels.AsSpan(4 * width * y), 4 * width, Math.Min(3, height - y));
+            png.Finish();
+        }
+
+        // Read again by the rules of the format.
+        byte[] file = stream.ToArray();
+        var data = new MemoryStream();
+        var names = new List<string>();
+        for (int at = 8; at < file.Length;)
+        {
+            int length = System.Buffers.Binary.BinaryPrimitives.ReadInt32BigEndian(file.AsSpan(at));
+            names.Add(System.Text.Encoding.ASCII.GetString(file, at + 4, 4));
+            uint sum = uint.MaxValue;
+            foreach (byte value in file.AsSpan(at + 4, length + 4))
+            {
+                sum ^= value;
+                for (int bit = 0; bit < 8; bit++) sum = (sum & 1) != 0 ? 0xEDB88320 ^ sum >> 1 : sum >> 1;
+            }
+            Assert.Equal(~sum, System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(file.AsSpan(at + 8 + length)));
+            if (names[^1] == "IDAT") data.Write(file, at + 8, length);
+            at += length + 12;
+        }
+        Assert.Equal(("IHDR", "IEND"), (names[0], names[^1]));
+        data.Position = 0;
+        using var unpacked = new System.IO.Compression.ZLibStream(data, System.IO.Compression.CompressionMode.Decompress);
+        byte[] above = new byte[3 * width], row = new byte[3 * width];
+        for (int y = 0; y < height; y++)
+        {
+            int filter = unpacked.ReadByte();
+            unpacked.ReadExactly(row);
+            for (int i = 0; i < row.Length; i++)
+            {
+                row[i] += filter switch { 0 => 0, 1 => i < 3 ? (byte)0 : row[i - 3], 2 => above[i], _ => throw new InvalidDataException() };
+                Assert.Equal(pixels[4 * (width * y + i / 3) + 2 - i % 3], row[i]);
+            }
+            (above, row) = (row, above);
+        }
+        Assert.Equal(-1, unpacked.ReadByte());
+    }
+
+    [Fact]
+    public void PresetsComeBackAndKnowTheirFiles()
+    {
+        string folder = Directory.CreateTempSubdirectory("revive-presets-").FullName, file = Path.Combine(folder, "presets.json"), document = Path.Combine(folder, "a.b.md");
+        try
+        {
+            var presets = new ExportPresets(file);
+            var preset = new ExportPreset { Name = "微信", Format = ExportFormat.Image, Settings = new ExportSettings { ImageWidth = 600, Folder = ".", After = "open" } };
+            presets.Set(preset);
+            Assert.Equal(Path.Combine(folder, "a.b.png"), preset.PathFor(document));
+            Assert.Null(preset.PathFor(null));
+            Assert.Null((preset with { Settings = new ExportSettings() }).PathFor(document));
+            preset.Remember(Path.Combine(folder, "a.b.png"));
+            presets.Save();
+            var read = Assert.Single(new ExportPresets(file).Items);
+            Assert.Equal((preset.Name, preset.Format, preset.Settings), (read.Name, read.Format, read.Settings));
+            Assert.True(read.HasWritten(Path.Combine(folder, "a.b.png")) && !read.HasWritten(document));
+            presets.Set(new ExportPreset { Name = "微信", Format = ExportFormat.Pdf });
+            Assert.Equal(ExportFormat.Pdf, Assert.Single(new ExportPresets(file).Items).Format);
+
+            // A damaged file is kept, and does not keep anything from starting.
+            File.WriteAllText(file, "[{");
+            Assert.Empty(new ExportPresets(file).Items);
+            Assert.True(File.Exists(file + ".broken"));
+        }
+        finally { Directory.Delete(folder, true); }
+    }
 }

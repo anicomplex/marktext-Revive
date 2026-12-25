@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using MarkText.Revive.Core.Export;
 using MarkText.Revive.Shell;
 
 namespace MarkText.Revive.UiTests;
@@ -228,7 +229,7 @@ internal static class InputTests
     {
         using var desk = new Desk();
         desk.Open("a.md", "# Text\n");
-        Desk.InDialog(() => ExportDialog.Show(desk.Window, desk.Window.ActiveTab!, isPdf: true), static dialog =>
+        Desk.InDialog(() => ExportDialog.Show(desk.Window, desk.Window.ActiveTab!, ExportFormat.Pdf), static dialog =>
         {
             Desk.CheckTexts(dialog, "the export dialog");
             Desk.Shot("dialog-export");

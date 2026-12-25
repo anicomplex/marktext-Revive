@@ -26,6 +26,7 @@ internal sealed class AppServices
         Sessions = new SessionStore(dataFolder);
         Recent = new RecentList(Path.Combine(dataFolder, "recent.json"));
         Editor = new EditorServices { Text = key => Texts[key] };
+        Presets = new Core.Export.ExportPresets(Path.Combine(dataFolder, "export-presets.json"));
         Themes = new ThemeFolder(Path.Combine(dataFolder, "themes"));
         Theme = Theme.Get("light");
         Spelling.Changed += RefreshSpelling;
@@ -43,6 +44,7 @@ internal sealed class AppServices
     public SessionStore Sessions { get; }
     public RecentList Recent { get; }
     public ThemeFolder Themes { get; }
+    public Core.Export.ExportPresets Presets { get; }
     public EditorServices Editor { get; }
     public Theme Theme { get; private set; }
     public List<MainWindow> Windows { get; } = [];

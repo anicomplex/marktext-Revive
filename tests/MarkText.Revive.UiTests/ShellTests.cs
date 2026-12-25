@@ -370,6 +370,89 @@ internal static class ShellTests
         Check.Equal("light", desk.Services.Theme.Id, "theme after its file is gone");
     }
 
+    [UiTest]
+    private static void LongImagesAreWritten()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("a.md", string.Concat(Enumerable.Repeat(Sample[Sample.IndexOf("# Sample", StringComparison.Ordinal)..] + "\n\n", 12)));
+        string folder = Program.ShotFolder ?? desk.Folder, one = Path.Combine(folder, "long.png");
+        foreach (string old in Directory.GetFiles(folder, "long*.png")) File.Delete(old);
+        var whole = Write(new ExportSettings { ImageScale = 1, ImageMaxHeight = 65000 }, one);
+        Check.Equal(one, string.Join('|', whole), "files");
+        var (width, height, last) = Look(one);
+        Check.Equal(750, width, "width");
+        Check.That(height > 3000, $"only {height} high");
+        Check.That(last is > 8 and < 80, $"{last} empty rows at the end");
+
+        // The same document in parts: nothing is lost, and none is too high.
+        var parts = Write(new ExportSettings { ImageScale = 2, ImageMaxHeight = 4000, ImageWidth = 400 }, Path.Combine(folder, "long-parts.png"));
+        Check.That(parts.Count > 3 && parts[0].EndsWith(parts.Count > 9 ? "long-parts-01.png" : "long-parts-1.png", StringComparison.Ordinal), string.Join('|', parts));
+        foreach (string part in parts)
+        {
+            var (partWidth, partHeight, _) = Look(part);
+            Check.Equal(800, partWidth, "width of a part");
+            Check.That(partHeight <= 4000, $"a part has {partHeight} rows");
+        }
+        Check.Equal(0, Directory.GetFiles(folder, "*.tmp").Length, "files left behind");
+
+        List<string> Write(ExportSettings settings, string path)
+        {
+            var task = MarkText.Revive.Printing.PagePrinter.ExportImagesAsync(Exporting.JobOf(desk.Window, tab, settings), path);
+            Desk.Wait(() => task.IsCompleted, "the picture", 40_000);
+            return task.GetAwaiter().GetResult();
+        }
+
+        static (int Width, int Height, int EmptyRows) Look(string path)
+        {
+            using var stream = File.OpenRead(path);
+            var frame = System.Windows.Media.Imaging.BitmapFrame.Create(stream, System.Windows.Media.Imaging.BitmapCreateOptions.PreservePixelFormat, System.Windows.Media.Imaging.BitmapCacheOption.OnLoad);
+            int stride = (frame.PixelWidth * frame.Format.BitsPerPixel + 7) / 8, empty = 0;
+            byte[] row = new byte[stride];
+            for (int y = frame.PixelHeight - 1; y >= 0; y--, empty++)
+            {
+                frame.CopyPixels(new Int32Rect(0, y, frame.PixelWidth, 1), row, stride, 0);
+                if (Array.Exists(row, static value => value < 200)) break;
+            }
+            return (frame.PixelWidth, frame.PixelHeight, empty);
+        }
+    }
+
+    [UiTest]
+    private static void PresetsExportWithOneClick()
+    {
+        using var desk = new Desk();
+        var tab = desk.Open("notes.md", "# Notes\n\ntext\n");
+        var preset = new ExportPreset { Name = "Page", Format = ExportFormat.Html, Settings = new ExportSettings { Theme = "academic", Folder = ExportSettings.NextToDocument } };
+        desk.Services.Presets.Set(preset);
+        string page = Path.Combine(desk.Folder, "notes.html");
+        Exporting.Run(desk.Window, tab, preset);
+        Desk.Wait(() => preset.Written.Count == 1, "the export");
+        Check.That(File.ReadAllText(page).Contains("<h1 id=\"notes\">Notes</h1>", StringComparison.Ordinal), "the page has no heading");
+
+        // Its own file is replaced at once, and one of somebody else only after a question.
+        tab.View!.Execute(static s => s.ReplaceRange(2, 7, "Other"));
+        Exporting.Run(desk.Window, tab, preset);
+        Desk.Wait(() => File.ReadAllText(page).Contains(">Other</h1>", StringComparison.Ordinal), "the second export");
+        preset.Written.Clear();
+        File.WriteAllText(page, "mine");
+        Desk.InDialog(() => Exporting.Run(desk.Window, tab, preset), static dialog => Desk.CheckTexts(dialog, "the question"));
+        Desk.Pause(200);
+        Check.Equal("mine", File.ReadAllText(page), "a file that no preset has written");
+
+        var again = new ExportPresets(Path.Combine(desk.Data, "export-presets.json"));
+        Check.Equal("Page|Html|academic", string.Join('|', again.Items.Select(static p => $"{p.Name}|{p.Format}|{p.Settings.Theme}")), "saved presets");
+        Desk.InDialog(() => ExportDialog.ManagePresets(desk.Window), static dialog =>
+        {
+            Desk.CheckTexts(dialog, "the list of presets");
+            Desk.Shot("dialog-presets");
+        });
+        Desk.InDialog(() => ExportDialog.Show(desk.Window, tab, ExportFormat.Image), static dialog =>
+        {
+            Desk.CheckTexts(dialog, "the dialog for pictures");
+            Desk.Shot("dialog-image");
+        });
+    }
+
     /// <summary>Pages are laid out on a thread of their own, with the same code as the editor.</summary>
     [UiTest]
     private static void TypingGoesOnWhileAPdfIsWritten()

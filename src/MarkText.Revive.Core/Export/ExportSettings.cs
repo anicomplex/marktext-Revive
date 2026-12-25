@@ -38,6 +38,23 @@ public sealed record ExportSettings
     public string TocTitle { get; set; } = "";
     public bool TocIncludeTopHeading { get; set; } = true;
 
+    /// <summary>A picture is meant to look like what is on the screen, so it has a theme of its own.</summary>
+    public string ImageTheme { get; set; } = EditorTheme;
+    public double ImageWidth { get; set; } = 750;
+    public double ImageScale { get; set; } = 2;
+    public double ImageMargin { get; set; } = 36;
+
+    /// <summary>Most pixels from top to bottom, before the rest goes into another picture.</summary>
+    public double ImageMaxHeight { get; set; } = 30_000;
+
+    public const string NextToDocument = ".";
+
+    /// <summary>Where the file goes: "." for the folder of the document, another folder, or nothing to ask every time.</summary>
+    public string Folder { get; set; } = "";
+
+    /// <summary>What happens when the file is finished: "open", "folder", or nothing.</summary>
+    public string After { get; set; } = "";
+
     private static readonly JsonSerializerOptions s_json = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase, WriteIndented = true };
 
     public static readonly (string Name, double Width, double Height)[] PageSizes =

@@ -100,3 +100,6 @@ file.quick-open-recent
 paragraph.table-of-contents	
 window.import-theme	
 window.open-theme-folder	
+file.export-file.image	
+file.export-with-preset	
+file.manage-export-presets	

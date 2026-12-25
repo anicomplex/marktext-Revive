@@ -3,6 +3,7 @@ using System.Printing;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Documents;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MarkText.Revive.Core.Export;
 using MarkText.Revive.Editor;
@@ -29,19 +30,30 @@ internal sealed partial class PagePrinter
 
     [GeneratedRegex(@"^ {0,3}\[TOC\] *$", RegexOptions.IgnoreCase | RegexOptions.Multiline)] private static partial Regex TocLine();
 
-    private PagePrinter(PrintJob job)
+    /// <param name="scale">Pixels of a unit when the result is a picture, or zero for pages.</param>
+    private PagePrinter(PrintJob job, double scale = 0)
     {
         _job = job;
         var settings = job.Settings;
-        var (width, height) = settings.PageInMillimetres;
-        _page = new Size(width * UnitsPerMillimetre, height * UnitsPerMillimetre);
-        double Margin(double millimetres, double most) => Math.Clamp(millimetres * UnitsPerMillimetre, 0, most * 0.45);
-        double left = Margin(settings.PageMarginLeft, _page.Width), top = Margin(settings.PageMarginTop, _page.Height);
-        _area = new Rect(left, top, _page.Width - left - Margin(settings.PageMarginRight, _page.Width), _page.Height - top - Margin(settings.PageMarginBottom, _page.Height));
-        _palette = new Palette(ThemeOf(job), job.Preferences, 1, 4, isPage: true);
-        double cell = CellSize * 1.5;
-        _top = settings.HeaderType != 0 ? cell + HeaderGap : 0;
-        _bottom = settings.FooterType != 0 ? cell + HeaderGap : 0;
+        if (scale > 0)
+        {
+            // A picture is one page that is as high as it has to be.
+            _page = new Size(Math.Clamp(settings.ImageWidth, 200, 4000), Math.Clamp(settings.ImageMaxHeight, 1000, MostPixels) / scale);
+            double margin = Math.Clamp(settings.ImageMargin, 0, _page.Width / 4);
+            _area = new Rect(margin, margin, _page.Width - 2 * margin, _page.Height - 2 * margin);
+        }
+        else
+        {
+            var (width, height) = settings.PageInMillimetres;
+            _page = new Size(width * UnitsPerMillimetre, height * UnitsPerMillimetre);
+            double Margin(double millimetres, double most) => Math.Clamp(millimetres * UnitsPerMillimetre, 0, most * 0.45);
+            double left = Margin(settings.PageMarginLeft, _page.Width), top = Margin(settings.PageMarginTop, _page.Height);
+            _area = new Rect(left, top, _page.Width - left - Margin(settings.PageMarginRight, _page.Width), _page.Height - top - Margin(settings.PageMarginBottom, _page.Height));
+            double cell = CellSize * 1.5;
+            _top = settings.HeaderType != 0 ? cell + HeaderGap : 0;
+            _bottom = settings.FooterType != 0 ? cell + HeaderGap : 0;
+        }
+        _palette = new Palette(ThemeOf(job), job.Preferences, 1, scale > 0 ? scale : 4, isPage: true);
         var session = new EditorSession(new MarkdownDocument(new TextDocument(Rope.From(Compose(job))), job.Syntax) { SynchronousBudget = int.MaxValue }, job.Editor) { IsReadOnly = true };
         var services = new EditorServices { Text = key => key == "revive.loadImage" ? "" : job.Services.Text(key) };
         services.Images.Adopt(job.Services.Images);
@@ -224,21 +236,85 @@ internal sealed partial class PagePrinter
         static bool IsLink(string url) => url.StartsWith('#') || Uri.TryCreate(url, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" or "mailto";
     }
 
+    // ---- Pictures ----------------------------------------------------------------------------------------------
+
+    /// <summary>What common programs still open, and a file of this format may have.</summary>
+    private const double MostPixels = 65_000;
+
+    /// <summary>Writes the document as one long picture, or as several with numbers when it is too long for that. Returns the files.</summary>
+    private async Task<List<string>> WriteImagesAsync(string path, double scale, IProgress<double>? progress, CancellationToken cancellation)
+    {
+        await WaitForObjectsAsync();
+        var finished = new List<string>();
+        int length = Math.Max(1, _view.Session.Text.Length);
+        try
+        {
+            foreach (var parts in _view.Pages(PageHeight).DefaultIfEmpty([]))
+            {
+                string file = $"{path}.{finished.Count + 1}.tmp";
+                finished.Add(file);
+                using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16)) WriteImage(stream, parts, scale, cancellation);
+                if (parts.Count > 0) progress?.Report((double)(parts[^1].Unit.Origin + parts[^1].Unit.Unit.End) / length);
+                _view.Release(parts);
+            }
+            var files = new List<string>();
+            string name = Path.Combine(Path.GetDirectoryName(path) ?? "", Path.GetFileNameWithoutExtension(path)), digits = new('0', finished.Count.ToString(CultureInfo.InvariantCulture).Length);
+            for (int i = 0; i < finished.Count; i++) files.Add(finished.Count == 1 ? path : $"{name}-{(i + 1).ToString(digits, CultureInfo.InvariantCulture)}{Path.GetExtension(path)}");
+            for (int i = 0; i < files.Count; i++) File.Move(finished[i], files[i], overwrite: true);
+            return files;
+        }
+        catch
+        {
+            foreach (string file in finished) File.Delete(file);
+            throw;
+        }
+    }
+
+    private void WriteImage(Stream stream, List<EditorView.PagePart> parts, double scale, CancellationToken cancellation)
+    {
+        const int Rows = 1024;
+        double bottom = parts.Count == 0 ? _palette.TypographyOf.LineHeight : parts[^1].Y + parts[^1].To - parts[^1].From;
+        int width = (int)Math.Round(_page.Width * scale), height = (int)Math.Ceiling((bottom + 2 * _area.Top) * scale);
+        using var png = new PngWriter(stream, width, height, scale);
+        var bitmap = new RenderTargetBitmap(width, Math.Min(Rows, height), 96 * scale, 96 * scale, PixelFormats.Pbgra32);
+        byte[] pixels = new byte[4 * width * bitmap.PixelHeight];
+        for (int row = 0; row < height; row += Rows)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            double from = row / scale - _area.Top, to = from + bitmap.PixelHeight / scale;
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(_palette.Brush(_palette.Theme.Background with { A = 255 }), null, new Rect(0, 0, _page.Width, bitmap.PixelHeight / scale));
+                dc.PushTransform(new TranslateTransform(_area.Left, -from));
+                // Boxes reach a little beyond the place of their text.
+                foreach (var part in parts) if (part.Y - 40 < to && part.Y + part.To - part.From + 40 > from) _view.DrawPart(dc, part);
+            }
+            bitmap.Clear();
+            bitmap.Render(visual);
+            bitmap.CopyPixels(pixels, 4 * width, 0);
+            png.Write(pixels, 4 * width, Math.Min(bitmap.PixelHeight, height - row));
+        }
+        png.Finish();
+    }
+
     // ---- Threads -----------------------------------------------------------------------------------------------
 
-    private static Task RunAsync(Func<Task> work)
+    private static Task RunAsync(Func<Task> work) => RunAsync(async () =>
     {
-        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        await work();
+        return true;
+    });
+
+    private static Task<T> RunAsync<T>(Func<Task<T>> work)
+    {
+        var done = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext());
             Dispatcher.CurrentDispatcher.BeginInvoke(async () =>
             {
-                try
-                {
-                    await work();
-                    done.SetResult();
-                }
+                try { done.SetResult(await work()); }
                 catch (OperationCanceledException) { done.SetCanceled(); }
                 catch (Exception e) { done.SetException(e); }
                 Dispatcher.CurrentDispatcher.BeginInvokeShutdown(DispatcherPriority.Background);
@@ -252,6 +328,12 @@ internal sealed partial class PagePrinter
 
     public static Task ExportPdfAsync(PrintJob job, string path, IProgress<double>? progress = null, CancellationToken cancellation = default) =>
         RunAsync(() => new PagePrinter(job).WritePdfAsync(path, progress, cancellation));
+
+    public static Task<List<string>> ExportImagesAsync(PrintJob job, string path, IProgress<double>? progress = null, CancellationToken cancellation = default)
+    {
+        double scale = Math.Clamp(job.Settings.ImageScale, 1, 4);
+        return RunAsync(() => new PagePrinter(job, scale).WriteImagesAsync(path, scale, progress, cancellation));
+    }
 
     public static Task PrintAsync(PrintJob job, string queueName, string ticket) => RunAsync(async () =>
     {

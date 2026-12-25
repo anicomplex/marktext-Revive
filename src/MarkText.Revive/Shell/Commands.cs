@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using MarkText.Revive.Core.Export;
 using MarkText.Revive.Core.IO;
 using MarkText.Revive.Editor;
 
@@ -46,8 +47,11 @@ internal sealed partial class MainWindow
         Add("file.move-file", "menu.file.moveTo", MoveTo, HasTab);
         Add("file.rename-file", "menu.file.rename", () => Rename(ActiveTab!), HasTab);
         Add("file.import-file", "menu.file.import", () => Exporting.ImportDialog(this));
-        Add("file.export-file.html", "menu.file.exportHtml", () => ExportDialog.Show(this, ActiveTab!, isPdf: false), HasTab);
-        Add("file.export-file.pdf", "menu.file.exportPdf", () => ExportDialog.Show(this, ActiveTab!, isPdf: true), HasTab);
+        Add("file.export-file.html", "menu.file.exportHtml", () => ExportDialog.Show(this, ActiveTab!, ExportFormat.Html), HasTab);
+        Add("file.export-file.pdf", "menu.file.exportPdf", () => ExportDialog.Show(this, ActiveTab!, ExportFormat.Pdf), HasTab);
+        Add("file.export-file.image", "revive.exportImage", () => ExportDialog.Show(this, ActiveTab!, ExportFormat.Image), HasTab);
+        Add("file.export-with-preset", "revive.exportWithPreset", ChoosePreset, () => HasTab() && Services.Presets.Items.Count > 0);
+        Add("file.manage-export-presets", "revive.managePresets", () => ExportDialog.ManagePresets(this));
         Add("file.print", "menu.file.print", () => Exporting.Print(this, ActiveTab!), HasTab);
         Add("file.preferences", "menu.file.preferences", () => PreferencesWindow.Open(this), icon: "settings");
         Add("file.close-tab", "menu.file.closeTab", () => { if (ActiveTab is null) Close(); else CloseTab(ActiveTab); });
@@ -208,6 +212,11 @@ internal sealed partial class MainWindow
 
     private void ChooseTheme() => _palette.Choose([.. Theme.Light.Concat(Theme.Dark).Select(id => (Services[Theme.Get(id).TranslationKey], id)), .. Services.Themes.All.Select(static t => ($"Typora: {t.Name}", t.Id))], Services.Theme.Id, SetTheme);
 
+    private void ChoosePreset() => _palette.Choose([.. Services.Presets.Items.Select(static p => (p.Name, p.Name))], "", name =>
+    {
+        if (Services.Presets.Find(name) is { } preset && ActiveTab is { IsLoaded: true } tab) Exporting.Run(this, tab, preset);
+    });
+
     private void ImportTheme()
     {
         var dialog = new Microsoft.Win32.OpenFileDialog { Title = Services["revive.importTheme"], Filter = "CSS|*.css", Multiselect = true };
@@ -277,6 +286,10 @@ internal sealed partial class MainWindow
                     var export = Ui.MenuItem(Services["menu.file.export"]);
                     export.Items.Add(CommandItem("file.export-file.html"));
                     export.Items.Add(CommandItem("file.export-file.pdf"));
+                    export.Items.Add(CommandItem("file.export-file.image"));
+                    export.Items.Add(MenuItems(["-"]).First());
+                    foreach (var preset in Services.Presets.Items) export.Items.Add(Ui.MenuItem(preset.Name, () => Exporting.Run(this, ActiveTab!, preset), isEnabled: ActiveTab is { IsLoaded: true }));
+                    export.Items.Add(CommandItem("file.manage-export-presets"));
                     yield return export;
                     break;
                 case "*pandoc":
