@@ -216,12 +216,12 @@ internal static partial class CaptionTests
         _ = SetWindowPos(Handle(desk), 0, 0, 0, 0, 0, 0x0037);
     }
 
-    /// <summary>The right end of the caption as it is on the screen, without the thin line that the system draws around a window.</summary>
+    /// <summary>The buttons of the caption as they are on the screen, without the path before them and the thin line around the window.</summary>
     private static BitmapSource Picture(Desk desk, string name)
     {
         Desk.Pause(500);
         var bar = Bar(desk);
-        const int Width = 200;
+        const int Width = 180;
         var corner = bar.PointToScreen(new Point(bar.ActualWidth - Width - 2, 2));
         nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, Width, 29), old = SelectObject(memory, bitmap);
         BitBlt(memory, 0, 0, Width, 29, screen, (int)corner.X, (int)corner.Y, 0x00CC0020);
