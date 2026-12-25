@@ -40,19 +40,7 @@ public sealed partial class EditorSession
         int origin = 0;
         foreach (var top in Markdown.Blocks)
         {
-            foreach (var child in top.Children)
-            {
-                foreach (var block in child.Descendants().Prepend(child))
-                {
-                    if (block is not { Kind: BlockKind.CodeBlock, IsFenced: true, IsClosed: true, Lines.Count: > 0 }) continue;
-                    int first = 0, last = block.Lines.Count - 1;
-                    while (first <= last && block.Lines[first].Length == 0) first++;
-                    while (last > first && block.Lines[last].Length == 0) last--;
-                    int opening = Text.LineOf(origin + block.Marker.Start);
-                    if (first > 0) edits.Add((Text.LineStart(opening + 1), Text.LineStart(opening + 1 + first), string.Empty));
-                    if (first <= last && last < block.Lines.Count - 1) edits.Add((Text.LineStart(opening + 2 + last), Text.LineStart(opening + 1 + block.Lines.Count), string.Empty));
-                }
-            }
+            if (top.HasEmptyCodeEnds) Array.ForEach(top.Children, Visit);
             origin += top.Length;
         }
         if (edits.Count == 0) return;
@@ -62,6 +50,23 @@ public sealed partial class EditorSession
             ApplyJoined(edits);
             return new Selection(anchor, active);
         });
+
+        void Visit(Block block)
+        {
+            if (block.Kind != BlockKind.CodeBlock)
+            {
+                for (int i = 0; i < block.Children.Count; i++) Visit(block.Children[i]);
+                return;
+            }
+            if (block is not { IsFenced: true, IsClosed: true, Lines.Count: > 0 }) return;
+            int first = 0, last = block.Lines.Count - 1;
+            while (first <= last && block.Lines[first].Length == 0) first++;
+            while (last > first && block.Lines[last].Length == 0) last--;
+            if (first == 0 && last == block.Lines.Count - 1) return;
+            int opening = Text.LineOf(origin + block.Marker.Start);
+            if (first > 0) edits.Add((Text.LineStart(opening + 1), Text.LineStart(opening + 1 + first), string.Empty));
+            if (first <= last && last < block.Lines.Count - 1) edits.Add((Text.LineStart(opening + 2 + last), Text.LineStart(opening + 1 + block.Lines.Count), string.Empty));
+        }
 
         int Moved(int offset)
         {

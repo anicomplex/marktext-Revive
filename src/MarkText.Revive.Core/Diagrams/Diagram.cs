@@ -4,6 +4,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using MarkText.Revive.Core.Diagrams.Vega;
 using Mermaider;
 using Mermaider.Models;
 
@@ -26,6 +27,7 @@ public static partial class Diagram
     public static string ToSvg(string language, string source, DiagramColors colors)
     {
         source = source.Replace("\r", "", StringComparison.Ordinal);
+        if (language.Equals("vega-lite", StringComparison.OrdinalIgnoreCase)) return VegaLite.ToSvg(source, colors.Font, IsDark(colors.Background));
         bool isFlowchart = language.Equals("flowchart", StringComparison.OrdinalIgnoreCase);
         string mermaid = language.ToLowerInvariant() switch
         {
@@ -70,14 +72,14 @@ public static partial class Diagram
         if (box.Length != 4 || box[2] <= 0) return svg;
         const double Height = 36;
         double width = Math.Max(box[2], title.Sum(static c => c >= 0x2E80 ? 18 : 10.5) + 16), left = box[0] - (width - box[2]) / 2;
-        root.Add(new XElement(space + "text", new XAttribute("x", box[0] + box[2] / 2), new XAttribute("y", box[1] - 10), new XAttribute("text-anchor", "middle"), new XAttribute("font-size", "18px"), new XAttribute("fill", options.Fg), title));
+        root.Add(new XElement(space + "text", new XAttribute("x", box[0] + box[2] / 2), new XAttribute("y", box[1] - 10), new XAttribute("text-anchor", "middle"), new XAttribute("font-size", "18px"), new XAttribute("fill", options.Fg ?? "#000000"), title));
         root.SetAttributeValue("viewBox", string.Create(CultureInfo.InvariantCulture, $"{left} {box[1] - Height} {width} {box[3] + Height}"));
         root.SetAttributeValue("width", width);
         root.SetAttributeValue("height", box[3] + Height);
         return root.ToString(SaveOptions.DisableFormatting);
     }
 
-    private static readonly ConcurrentDictionary<(string, string?, string?), HashSet<string>> s_ownColors = [];
+    private static readonly ConcurrentDictionary<(string?, string?, string?), HashSet<string>> s_ownColors = [];
 
     /// <summary>The colors that the library gives to shapes on its own. Every other one comes from the source.</summary>
     private static HashSet<string> OwnColors(RenderOptions options) => s_ownColors.GetOrAdd((options.Bg, options.Surface, options.Border), _ =>

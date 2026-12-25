@@ -50,6 +50,11 @@ internal static class ShellTests
           B -->|yes| C[End]
         ```
 
+        ```vega-lite
+        {"data": {"values": [{"a": "A", "b": 28}, {"a": "B", "b": 55}]}, "mark": "bar",
+         "encoding": {"x": {"field": "a"}, "y": {"field": "b", "type": "quantitative"}}}
+        ```
+
         > A quote with 中文.
 
         $$
@@ -84,6 +89,28 @@ internal static class ShellTests
         File.WriteAllText(tab.Path!, "one\ntwo\n");
         Desk.Wait(() => tab.Session!.Text.ToString() == "one\ntwo\n", "the new content");
         Check.That(!tab.IsModified, "the reloaded file counts as modified");
+    }
+
+    /// <summary>For places from which Windows reports no changes.</summary>
+    [UiTest]
+    private static void PollingNoticesChangesToo()
+    {
+        using var desk = new Desk();
+        desk.Services.Preferences.Set("watcherUsePolling", true);
+        var tab = desk.Open("a.md", "one\n");
+        desk.Window.OpenFolder(desk.Folder);
+        Desk.Wait(() => Desk.Find<FileRow>(desk.Window).Count() == 2, "the file tree");
+        File.WriteAllText(tab.Path!, "one\ntwo\n");
+        desk.Write("b.md", "new\n");
+        Desk.Wait(() => tab.Session!.Text.ToString() == "one\ntwo\n", "the new content");
+        Desk.Wait(() => Desk.Find<FileRow>(desk.Window).Count() == 3, "the new file in the tree");
+        var later = DateTime.UtcNow.AddMinutes(1);
+        File.SetLastWriteTimeUtc(tab.Path!, later);
+        Desk.Wait(() => tab.Baseline.WrittenUtc > DateTime.UtcNow, "the new date");
+        Check.That(!tab.IsModified && !tab.HasConflict, "a touched file counts as changed");
+        desk.Services.Preferences.Set("watcherUsePolling", false);
+        File.WriteAllText(tab.Path!, "three\n");
+        Desk.Wait(() => tab.Session!.Text.ToString() == "three\n", "a report of Windows");
     }
 
     [UiTest]

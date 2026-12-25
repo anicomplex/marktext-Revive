@@ -210,7 +210,7 @@ internal sealed partial class EditorTools
         ("headings", [("Heading 1", "paragraph.heading-1", "h1", "h1 #"), ("Heading 2", "paragraph.heading-2", "h2", "h2 ##"), ("Heading 3", "paragraph.heading-3", "h3", "h3 ###"), ("Heading 4", "paragraph.heading-4", "h4", "h4"), ("Heading 5", "paragraph.heading-5", "h5", "h5"), ("Heading 6", "paragraph.heading-6", "h6", "h6")]),
         ("advanced blocks", [("Table Block", "paragraph.table", "table", "grid |"), ("Display Math", "paragraph.math-formula", "math", "latex tex formula $$"), ("HTML Block", "paragraph.html-block", "html", "div <"), ("Code Block", "paragraph.code-fence", "code", "fence pre ```"), ("Quote Block", "paragraph.quote-block", "quote", "blockquote >")]),
         ("list blocks", [("Order List", "paragraph.order-list", "order-list", "ordered numbered ol 1."), ("Bullet List", "paragraph.bullet-list", "bullet-list", "unordered ul -"), ("To-do List", "paragraph.task-list", "task-list", "todo check [ ]")]),
-        ("diagrams", [("Mermaid", "diagram:mermaid", "diagram", "flow chart"), ("Plantuml", "diagram:plantuml", "diagram", "uml")]),
+        ("diagrams", [("Vega Chart", "diagram:vega-lite", "diagram", "vega-lite bar line pie"), ("Mermaid", "diagram:mermaid", "diagram", "flow chart"), ("Plantuml", "diagram:plantuml", "diagram", "uml"), ("Flowchart", "diagram:flowchart", "diagram", "flow chart"), ("Sequence", "diagram:sequence", "diagram", "sequence")]),
     ];
 
     private List<Suggestion> InsertItems(string typed, UnitRef unit)

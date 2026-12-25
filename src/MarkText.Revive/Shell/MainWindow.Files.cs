@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Windows.Threading;
 using MarkText.Revive.Core.IO;
 using Microsoft.Win32;
 
@@ -13,6 +14,7 @@ internal sealed partial class MainWindow
     };
 
     private readonly Dictionary<string, FileSystemWatcher> _watchers = new(StringComparer.OrdinalIgnoreCase);
+    private readonly DispatcherTimer _poll = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) };
     private bool _isClosing;
 
     private static bool IsFileError(Exception e) => e is IOException or UnauthorizedAccessException or NotSupportedException or System.Security.SecurityException or ArgumentException;
@@ -31,6 +33,13 @@ internal sealed partial class MainWindow
             e.Handled = true;
         };
         Tabs.CollectionChanged += (_, _) => UpdateWatchers();
+        _poll.Tick += async (_, _) =>
+        {
+            // The next round begins after this one, however slow the drive is.
+            _poll.Stop();
+            await Task.WhenAll(Tabs.Where(t => t is { IsLoaded: true, Path: { } path } && UsesPolling(path)).Select(CheckOnDiskAsync).Append(_sideBar.PollAsync()));
+            UpdatePolling();
+        };
     }
 
     // ---- Opening -----------------------------------------------------------------------------------------------
@@ -104,6 +113,7 @@ internal sealed partial class MainWindow
     private void FoldersChanged(bool show = true)
     {
         _sideBar.UpdateFolders();
+        UpdatePolling();
         if (show)
         {
             Services.Preferences.Set("sideBarPanel", "files");
@@ -325,9 +335,15 @@ internal sealed partial class MainWindow
 
     // ---- Changes by other programs -----------------------------------------------------------------------------
 
+    /// <summary>Whether a place is looked at from time to time, because Windows reports nothing from there: network paths, and all if the user wants it.</summary>
+    internal bool UsesPolling(string path) => Services.Preferences.Is("watcherUsePolling") || path.StartsWith(@"\\", StringComparison.Ordinal) && !path.StartsWith(@"\\?\", StringComparison.Ordinal);
+
+    private void UpdatePolling() => _poll.IsEnabled = !_isClosing && Tabs.Select(static t => t.Path).OfType<string>().Concat(Folders).Any(UsesPolling);
+
     private void UpdateWatchers()
     {
-        var wanted = Tabs.Select(static t => t.Folder).OfType<string>().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        UpdatePolling();
+        var wanted = Tabs.Select(static t => t.Folder).OfType<string>().Where(f => !UsesPolling(f)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         foreach (string folder in _watchers.Keys.Where(f => !wanted.Contains(f)).ToList())
         {
             _watchers[folder].Dispose();
@@ -339,11 +355,11 @@ internal sealed partial class MainWindow
             try
             {
                 var watcher = new FileSystemWatcher(folder) { NotifyFilter = NotifyFilters.FileName | NotifyFilters.LastWrite | NotifyFilters.Size };
-                FileSystemEventHandler changed = (_, e) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => OnFileEvent(e.FullPath));
+                FileSystemEventHandler changed = (_, e) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () => OnFileEvent(e.FullPath));
                 watcher.Changed += changed;
                 watcher.Created += changed;
                 watcher.Deleted += changed;
-                watcher.Renamed += (_, e) => Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                watcher.Renamed += (_, e) => Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
                 {
                     OnFileEvent(e.OldFullPath);
                     OnFileEvent(e.FullPath);
@@ -363,18 +379,25 @@ internal sealed partial class MainWindow
         CheckOnDisk(tab);
     }
 
-    private async void CheckOnDisk(DocumentTab tab)
+    private async void CheckOnDisk(DocumentTab tab) => await CheckOnDiskAsync(tab);
+
+    private async Task CheckOnDiskAsync(DocumentTab tab)
     {
         if (tab.Path is not { } path || !tab.Baseline.Exists || tab.HasConflict || _isClosing) return;
         bool exists = false;
         var baseline = tab.Baseline;
-        bool isUnchanged = await Task.Run(() =>
+        var current = await Task.Run(() =>
         {
             exists = File.Exists(path);
-            try { return exists && baseline.IsUnchanged(path); }
-            catch (Exception e) when (IsFileError(e)) { return true; }
+            try { return exists ? baseline.Check(path) : null; }
+            catch (Exception e) when (IsFileError(e)) { return baseline; }
         });
-        if (isUnchanged || tab.Path != path || tab.Baseline != baseline || !Tabs.Contains(tab)) return;
+        if (tab.Path != path || tab.Baseline != baseline || !Tabs.Contains(tab)) return;
+        if (current is { } same)
+        {
+            tab.Baseline = same;
+            return;
+        }
         if (!exists)
         {
             tab.MarkRemoved();
@@ -448,6 +471,7 @@ internal sealed partial class MainWindow
         // Files whose changes were given up open with the text on disk.
         Services.SaveSession(this);
         Services.Windows.Remove(this);
+        _poll.Stop();
         foreach (var watcher in _watchers.Values) watcher.Dispose();
         foreach (var tab in Tabs) tab.Pane?.Detach();
         _sideBar.Release();

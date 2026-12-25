@@ -103,7 +103,7 @@ internal sealed class FileTree : ListBox
             _roots.Add(root);
             _ = LoadAsync(root);
         }
-        foreach (string path in _watchers.Keys.Where(p => !_window.Folders.Contains(p)).ToList())
+        foreach (string path in _watchers.Keys.Where(p => !_window.Folders.Contains(p) || _window.UsesPolling(p)).ToList())
         {
             _watchers[path].Dispose();
             _watchers.Remove(path);
@@ -114,7 +114,7 @@ internal sealed class FileTree : ListBox
 
     private void Watch(string folder)
     {
-        if (_watchers.ContainsKey(folder) || !Directory.Exists(folder)) return;
+        if (_watchers.ContainsKey(folder) || _window.UsesPolling(folder) || !Directory.Exists(folder)) return;
         try
         {
             var watcher = new FileSystemWatcher(folder) { IncludeSubdirectories = true, InternalBufferSize = 64 * 1024, NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName };
@@ -146,15 +146,22 @@ internal sealed class FileTree : ListBox
         bool all = _changed.Contains("*");
         foreach (var node in LoadedFolders(_roots).ToList()) if (all || _changed.Contains(node.Path)) _ = LoadAsync(node);
         _changed.Clear();
+    }
 
-        static IEnumerable<TreeNode> LoadedFolders(List<TreeNode> nodes)
+    /// <summary>Reads the folders that are open in the tree again, where nothing reports changes.</summary>
+    public async Task PollAsync()
+    {
+        if (!IsVisible) return;
+        foreach (var node in LoadedFolders(_roots).Where(n => n.IsExpanded && _window.UsesPolling(n.Path)).ToList()) await LoadAsync(node);
+    }
+
+    private static IEnumerable<TreeNode> LoadedFolders(List<TreeNode> nodes)
+    {
+        foreach (var node in nodes)
         {
-            foreach (var node in nodes)
-            {
-                if (node.Children is null) continue;
-                yield return node;
-                foreach (var inner in LoadedFolders(node.Children)) yield return inner;
-            }
+            if (node.Children is null) continue;
+            yield return node;
+            foreach (var inner in LoadedFolders(node.Children)) yield return inner;
         }
     }
 

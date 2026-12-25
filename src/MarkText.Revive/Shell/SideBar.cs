@@ -102,6 +102,8 @@ internal sealed class SideBar : DockPanel
         _search.Focus(text, folder);
     }
 
+    public Task PollAsync() => _tree.PollAsync();
+
     public void UpdateFolders()
     {
         _tree.UpdateRoots();

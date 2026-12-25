@@ -33,6 +33,13 @@ public readonly record struct DiskBaseline(bool Exists, long Length, DateTime Wr
         using var stream = info.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         return Convert.ToHexString(SHA256.HashData(stream)) == Hash;
     }
+
+    /// <summary>The same content with the date it has now, so that a file somebody only touched is not read again on every check.</summary>
+    public DiskBaseline? Check(string path)
+    {
+        var written = File.GetLastWriteTimeUtc(path);
+        return !IsUnchanged(path) ? null : Exists ? this with { WrittenUtc = written } : this;
+    }
 }
 
 public sealed record LoadedFile(string Path, Rope Text, FileFormat Format, DiskBaseline Baseline);

@@ -49,7 +49,7 @@ internal sealed class DocumentTab : INotifyPropertyChanged
     public string? Path { get; private set; }
     public string Title { get; private set; }
     public FileFormat Format { get; private set; }
-    public DiskBaseline Baseline { get; private set; }
+    public DiskBaseline Baseline { get; set; }
     public EditorPane? Pane { get; private set; }
     public EditorView? View => Pane?.View;
     public EditorSession? Session => Pane?.View.Session;

@@ -157,7 +157,15 @@ public sealed class TopBlock
         LineBreaks = lineBreaks;
         Children = children;
         Definitions = definitions;
+        HasEmptyCodeEnds = Array.Exists(children, HasEmptyEnds);
+
+        static bool HasEmptyEnds(Block block) => block.Kind == BlockKind.CodeBlock
+            ? block is { IsFenced: true, IsClosed: true, Lines: [{ Length: 0 }, ..] or [.., { Length: 0 }] }
+            : block.Children.Exists(HasEmptyEnds);
     }
+
+    /// <summary>Whether code inside begins or ends with an empty line, which saving can remove. Known in advance, so that saving a large document does not visit all of its blocks.</summary>
+    internal bool HasEmptyCodeEnds { get; }
 
     public int Length { get; }
     public int LineBreaks { get; }

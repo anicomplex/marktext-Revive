@@ -181,6 +181,11 @@ internal sealed partial class MainWindow : Window
         if (key is null or "sideBarVisible" or "tabBarVisible" or "tocPosition" or "tocVisible") ApplyLayout();
         if (key is null or "sourceCodeModeEnabled") foreach (var tab in Tabs) if (tab.Pane is { } pane) pane.IsSourceMode = Services.Preferences.Is("sourceCodeModeEnabled");
         if (key is null or "wordCount") _titleBar.UpdateCount();
+        if (key is null or "watcherUsePolling")
+        {
+            UpdateWatchers();
+            _sideBar.UpdateFolders();
+        }
     }
 
     private void OnLanguageChanged() => Dispatcher.BeginInvoke(() =>
