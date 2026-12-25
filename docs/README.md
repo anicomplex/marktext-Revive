@@ -43,11 +43,11 @@ Type `/` in an empty line for the insert menu. All shortcuts can be changed unde
 
 ## Themes made for Typora
 
-Choose **Theme → Import Theme** and pick the `.css` file of the theme. A folder that belongs to it is copied as well. The theme is then in the Theme menu and under Preferences → Appearance. Fonts, sizes and widths that you have changed yourself go first. Margins between paragraphs, decorations and background pictures of a theme are not used.
+Choose **Theme → Typora Themes → Import Typora Theme…** and pick the `.css` file of the theme. A folder that belongs to it is copied as well. The theme is then in the Theme menu and under Preferences → Appearance. Fonts, sizes and widths that you have changed yourself go first. Margins between paragraphs, decorations and background pictures of a theme are not used.
 
 ## Version history
 
-Each save keeps the old version of a document, on this computer only. **File → Version History** compares, shows and restores them. Restoring is an edit like any other: `Ctrl+Z` undoes it, and the file does not change until you save. Versions are thinned out with time, and dropped after 90 days or beyond 500 MB. Preferences → Files changes these limits, turns the history off or deletes it.
+Each save keeps the old version of a document, on this computer only. **File → Version History** compares, shows and restores them. Restoring is an edit like any other: `Ctrl+Z` undoes it, and the file does not change until you save. Versions are thinned out with time, and dropped after 90 days or beyond 500 MB. Preferences → Files & saving changes these limits, turns the history off or deletes it.
 
 ## Contents and references
 

@@ -155,7 +155,7 @@ internal sealed class HistoryDialog
         var defaults = _services.Preferences.NewFile;
         try
         {
-            var (text, lines, added, removed) = await Task.Run(() =>
+            var (text, lines, added, removed) = await Task.Run<(string?, List<ComparedLine>?, int, int)>(() =>
             {
                 string? text = HistoryStore.Read(row.Version);
                 if (text is null || showsContent) return (text, null, 0, 0);
@@ -163,7 +163,7 @@ internal sealed class HistoryDialog
                 if (text.Length + other.Length > MostCharacters) return (text, null, 0, 0);
                 // What came later is green, on both ways to compare.
                 var (lines, added, removed) = usesBefore ? Differences.Between(other, text, cancellation: cancellation) : Differences.Between(text, other, cancellation: cancellation);
-                return (text, (List<ComparedLine>?)lines, added, removed);
+                return (text, lines, added, removed);
             }, cancellation);
             if (cancellation.IsCancellationRequested) return;
             if (text is null || !showsContent && lines is not { Count: > 0 })
