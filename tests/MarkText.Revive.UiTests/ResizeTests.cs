@@ -163,6 +163,7 @@ internal static unsafe partial class ResizeTests
                 Volatile.Write(ref height, SmallHeight + size * 4);
                 long start = Stopwatch.GetTimestamp();
                 SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
+                whole.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
             Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
             Thread.Sleep(5);
