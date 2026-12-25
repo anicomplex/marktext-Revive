@@ -612,6 +612,11 @@ internal sealed class MathLayout(MathTextMeasure measure)
 
     // ---- Tables ------------------------------------------------------------------------------------------------
 
+    private readonly Dictionary<ArrayNode, double[]> _baselines = [];
+
+    /// <summary>Where the rows of a table with tags stand, measured downwards from the baseline of the formula.</summary>
+    public double[] BaselinesOf(ArrayNode array) => _baselines[array];
+
     private MathBox Array(ArrayNode node, Context c)
     {
         var inner = c with { Style = node.Style > c.Style || node.IsAligned || node.Style == MathStyle.Display ? node.Style : c.Style, IsCramped = false };
@@ -680,6 +685,7 @@ internal sealed class MathLayout(MathTextMeasure measure)
             bottoms[r] = y;
         }
         double shift = -y / 2 - c[MathConstant.AxisHeight];
+        if (node.Tags is not null) _baselines[node] = [.. baselines.Select(b => b + shift)];
         var result = new MathBox { Width = width };
         for (int r = 0; r < node.Rows.Count; r++)
             for (int i = 0; i < columns; i++)

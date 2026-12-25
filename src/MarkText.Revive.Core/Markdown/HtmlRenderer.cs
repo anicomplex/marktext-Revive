@@ -141,7 +141,10 @@ public sealed class HtmlRenderer
                 NewLine();
                 if (block.Parent?.Kind is BlockKind.ListItem or BlockKind.FootnoteDefinition && source.Length == 0) break;
                 _out.Append("<p>");
-                RenderInlines(source);
+                var content = InlineParser.Parse(source, _syntax, _links);
+                _isAllDisplayMath = InlineNode.AreDisplayFormulas(content, source);
+                Render(content, source);
+                _isAllDisplayMath = false;
                 _out.Append("</p>\n");
                 break;
             }
@@ -307,6 +310,8 @@ public sealed class HtmlRenderer
 
     // ---- Inlines -----------------------------------------------------------------------------------------------
 
+    private bool _isAllDisplayMath;
+
     private void RenderInlines(string source) => Render(InlineParser.Parse(source, _syntax, _links), source);
 
     private void Render(IReadOnlyList<InlineNode> nodes, string source)
@@ -329,7 +334,7 @@ public sealed class HtmlRenderer
                 case InlineKind.DiffAddition: Wrap("ins", node, source); break;
                 case InlineKind.DiffDeletion: Wrap("del", node, source); break;
                 case InlineKind.Math or InlineKind.DisplayMath:
-                    bool display = node.Kind == InlineKind.DisplayMath;
+                    bool display = _isAllDisplayMath && node.Kind == InlineKind.DisplayMath;
                     _out.Append(_options.Math?.Invoke(node.Literal!, display) ?? $"<span class=\"math\">{Escape(node.Literal!)}</span>");
                     break;
                 case InlineKind.Html: AppendRawHtml(node.Literal!); break;

@@ -23,6 +23,14 @@ public sealed class InlineNode(InlineKind kind, int start, int end)
     public int ContentEnd { get; internal set; } = end;
     public InlineNode[] Children { get; internal set; } = [];
 
+    /// <summary>Only a paragraph of nothing but "$$" formulas shows them on lines of their own.</summary>
+    public static bool AreDisplayFormulas(IReadOnlyList<InlineNode> nodes, ReadOnlySpan<char> text)
+    {
+        foreach (var node in nodes)
+            if (node.Kind is not (InlineKind.DisplayMath or InlineKind.SoftBreak or InlineKind.HardBreak) && (node.Kind != InlineKind.Text || !text[node.Start..node.End].IsWhiteSpace())) return false;
+        return true;
+    }
+
     /// <summary>Link target or image source, unescaped.</summary>
     public string? Url { get; internal set; }
     public string? Title { get; internal set; }

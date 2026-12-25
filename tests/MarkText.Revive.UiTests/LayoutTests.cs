@@ -30,16 +30,17 @@ internal static class LayoutTests
     /// <summary>With and without time for the lines below an edit: how far each key gets must make no difference in the end.</summary>
     private static void Compare(string text, int seed, int edits)
     {
-        double usual = TextFlow.MostTime;
+        double usual = TextFlow.MostTime, tolerance = EditorView.ColumnTolerance;
         try
         {
+            EditorView.ColumnTolerance = 0;
             foreach (double time in (double[])[1000, 0])
             {
                 TextFlow.MostTime = time;
                 Edit(text, seed, edits);
             }
         }
-        finally { TextFlow.MostTime = usual; }
+        finally { (TextFlow.MostTime, EditorView.ColumnTolerance) = (usual, tolerance); }
     }
 
     private static void Edit(string text, int seed, int edits)

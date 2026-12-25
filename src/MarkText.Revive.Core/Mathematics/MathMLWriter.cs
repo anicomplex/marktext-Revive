@@ -6,7 +6,7 @@ namespace MarkText.Revive.Core.Mathematics;
 /// <summary>Writes formulas as MathML Core, for HTML export and for pasting into other programs.</summary>
 internal static class MathMLWriter
 {
-    public static string Write(MathNode node, MathNode? tag, bool isDisplay)
+    public static string Write(MathNode node, MathNode? tag, bool isDisplay, int firstNumber = 1)
     {
         var w = new StringBuilder("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"");
         w.Append(isDisplay ? " display=\"block\">" : ">");
@@ -17,6 +17,16 @@ internal static class MathMLWriter
             w.Append("</mtd><mtd style=\"width:50%;text-align:right\">");
             Node(w, tag);
             w.Append("</mtd></mtr></mtable>");
+        }
+        else if (Formula.Numbered(node).Any())
+        {
+            w.Append("<mrow>");
+            foreach (var part in node is ListNode list ? list.Items : [node])
+            {
+                if (part is ArrayNode { Tags: { } tags } array) Array(w, array, [.. tags.Select(t => t is NumberNode ? NumberNode.Of(firstNumber++) : t)]);
+                else Node(w, part);
+            }
+            w.Append("</mrow>");
         }
         else Node(w, node);
         return w.Append("</math>").ToString();
@@ -207,16 +217,19 @@ internal static class MathMLWriter
         w.Append("</").Append(tag).Append('>');
     }
 
-    private static void Array(StringBuilder w, ArrayNode node)
+    private static void Array(StringBuilder w, ArrayNode node, List<MathNode?>? tags = null)
     {
         w.Append("<mrow>");
         Fence(w, node.Left);
-        w.Append("<mtable").Append(node.Style == MathStyle.Display ? " displaystyle=\"true\"" : "").Append('>');
+        // Empty space on both sides keeps the formula in the middle and its number at the margin.
+        bool hasTags = tags?.Exists(static t => t is not null) == true;
+        w.Append("<mtable").Append(hasTags ? " style=\"width:100%\"" : "").Append(node.Style == MathStyle.Display ? " displaystyle=\"true\"" : "").Append('>');
         string alignments = new([.. node.Columns.Where(static c => c is 'l' or 'c' or 'r')]);
         for (int r = 0; r < node.Rows.Count; r++)
         {
             w.Append("<mtr>");
-            for (int i = 0; i < node.Rows[r].Count; i++)
+            if (hasTags) w.Append("<mtd style=\"width:50%\"></mtd>");
+            for (int i = 0; i < (hasTags ? node.Rows.Max(static row => row.Count) : node.Rows[r].Count); i++)
             {
                 char alignment = node.IsAligned ? i % 2 == 0 ? 'r' : 'l' : i < alignments.Length ? alignments[i] : alignments.Length == 1 ? alignments[0] : 'c';
                 var style = new StringBuilder(alignment == 'c' ? "" : $"text-align:{(alignment == 'l' ? "left" : "right")};");
@@ -224,7 +237,13 @@ internal static class MathMLWriter
                 if (node.Lines[r] > 0) style.Append("border-top:1px solid;");
                 if (r == node.Rows.Count - 1 && node.Lines[^1] > 0) style.Append("border-bottom:1px solid;");
                 w.Append("<mtd").Append(style.Length > 0 ? $" style=\"{Attribute(style.ToString())}\"" : "").Append('>');
-                Node(w, node.Rows[r][i]);
+                if (i < node.Rows[r].Count) Node(w, node.Rows[r][i]);
+                w.Append("</mtd>");
+            }
+            if (hasTags)
+            {
+                w.Append("<mtd style=\"width:50%;text-align:right\">");
+                if (tags![r] is { } tag) Node(w, tag);
                 w.Append("</mtd>");
             }
             w.Append("</mtr>");

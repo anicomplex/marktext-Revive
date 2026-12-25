@@ -80,6 +80,9 @@ internal sealed class Preview : IDisposable
     public required string Source { get; init; }
     public DiagramEntry? Diagram { get; init; }
     public HtmlPreview? Html { get; init; }
+
+    /// <summary>Number of its first equation, if it has numbers. Formulas above can change it.</summary>
+    public int? FirstNumber { get; init; }
     public IEnumerable<(TextFlow Flow, Point Origin)> Flows => Html?.Flows ?? [];
     public void Dispose() => Html?.Dispose();
 }
@@ -108,7 +111,7 @@ internal sealed partial class EditorView
     public DiagramColors DiagramColors => new(Hex(Palette.Theme.Background), Hex(Palette.Theme["editorColor"]), "Open Sans", Palette.MermaidTheme, Svg.MeasureHand);
     private static string Hex(Rgba color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
 
-    private DrawnLayout CreatePreview(LeafState state, EditorUnit unit, int origin, double width, TextRole role)
+    private DrawnLayout CreatePreview(TopBlock block, LeafState state, EditorUnit unit, int origin, double width, TextRole role)
     {
         var leaf = unit.Leaf;
         string source = SourceOf(leaf, origin);
@@ -119,9 +122,9 @@ internal sealed partial class EditorView
                 return Message($"< {Services.Text("Empty Mathematical Formula")} >", null);
             case BlockKind.MathBlock:
             {
-                var formula = new FormulaVisual(Palette, source, true, Palette.FontSize, Palette.Brush("editorColor"), width, "");
+                var formula = new FormulaVisual(Palette, source, true, Palette.FontSize, Palette.Brush("editorColor"), width, "", NumberOf(source, block));
                 if (formula.ErrorText is { } error) return Message(error, null, isError: true);
-                return Layout(formula.Height + padding * 2, dc => formula.Draw(dc, new Point(0, padding)), new Preview { Leaf = leaf, Source = source });
+                return Layout(formula.Height + padding * 2, dc => formula.Draw(dc, new Point(0, padding)), new Preview { Leaf = leaf, Source = source, FirstNumber = formula.FirstNumber });
             }
             case BlockKind.HtmlBlock:
             {

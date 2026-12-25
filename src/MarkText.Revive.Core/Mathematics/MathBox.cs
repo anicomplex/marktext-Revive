@@ -59,6 +59,9 @@ public sealed class Formula
         (_node, _tag, Error, ErrorPosition, IsDisplay) = (node, tag, error, errorPosition, isDisplay);
 
     public string? Error { get; }
+
+    /// <summary>How many of the running numbers of the document the formula takes.</summary>
+    public int NumberCount => _node is null ? 0 : Numbered(_node).Sum(static a => a.Tags!.Count(static t => t is NumberNode));
     public int ErrorPosition { get; }
     public bool IsDisplay { get; }
 
@@ -72,12 +75,24 @@ public sealed class Formula
         catch (MathException e) { return new Formula(null, null, e.Message, e.Position, isDisplay); }
     }
 
-    public (MathBox Body, MathBox? Tag) Layout(MathTextMeasure measure)
+    /// <summary>The environments that can have numbers: those that do not stand inside of something else.</summary>
+    internal static IEnumerable<ArrayNode> Numbered(MathNode node) =>
+        node is ArrayNode { Tags: not null } array ? [array] : node is ListNode list ? list.Items.OfType<ArrayNode>().Where(static a => a.Tags is not null) : [];
+
+    /// <param name="firstNumber">Number of the first equation that has one.</param>
+    /// <returns>The formula, and what belongs to its right margin with the distance of each baseline from that of the formula.</returns>
+    public (MathBox Body, List<(MathBox Box, double Y)> Tags) Layout(MathTextMeasure measure, int firstNumber = 1)
     {
         var layout = new MathLayout(measure);
-        return (layout.Build(_node!, IsDisplay ? MathStyle.Display : MathStyle.Text), _tag is null ? null : layout.Build(_tag, MathStyle.Text));
+        var body = layout.Build(_node!, IsDisplay ? MathStyle.Display : MathStyle.Text);
+        var tags = new List<(MathBox, double)>();
+        if (_tag is not null) tags.Add((layout.Build(_tag, MathStyle.Text), 0));
+        foreach (var array in Numbered(_node!))
+            for (int r = 0; r < array.Rows.Count; r++)
+                if (array.Tags![r] is { } tag) tags.Add((layout.Build(tag is NumberNode ? NumberNode.Of(firstNumber++) : tag, MathStyle.Text), layout.BaselinesOf(array)[r]));
+        return (body, tags);
     }
 
     /// <summary>MathML that browsers show without any script or font of ours.</summary>
-    public string ToMathML() => MathMLWriter.Write(_node!, _tag, IsDisplay);
+    public string ToMathML(int firstNumber = 1) => MathMLWriter.Write(_node!, _tag, IsDisplay, firstNumber);
 }

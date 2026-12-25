@@ -1,6 +1,9 @@
 using System.Xml.Linq;
 using MarkText.Revive.Core.Diagrams;
+using MarkText.Revive.Core.Export;
+using MarkText.Revive.Core.Markdown;
 using MarkText.Revive.Core.Mathematics;
+using MarkText.Revive.Core.Text;
 
 namespace MarkText.Revive.Tests;
 
@@ -51,6 +54,53 @@ public class MathAndDiagramTests
         Assert.NotNull(Formula.Parse(string.Concat(Enumerable.Repeat("{", 100_000)), true).Error);
         Assert.NotNull(Formula.Parse(string.Concat(Enumerable.Repeat(@"\sqrt{", 5000)) + "x" + new string('}', 5000), true).Error);
         Assert.NotNull(Formula.Parse(string.Concat(Enumerable.Repeat(@"\sqrt", 5000)) + "x", true).Error);
+    }
+
+    [Theory]
+    [InlineData(@"\begin{equation} a=b \end{equation}", "(3)")]
+    [InlineData(@"\begin{equation*} a=b \end{equation*}", "")]
+    [InlineData(@"\begin{align} a&=b \\ c&=d \nonumber \\ e&=f \tag{x} \\ g&=h \end{align}", "(3) (x) (4)")]
+    [InlineData(@"\begin{align*} a&=b \\ c&=d \tag*{y} \end{align*}", "y")]
+    [InlineData(@"\begin{gather} a \\ b \\ \end{gather}", "(3) (4)")]
+    [InlineData(@"\begin{alignat}{2} a&=b & c&=d \end{alignat}", "(3)")]
+    [InlineData(@"\begin{equation}\begin{split} a&=b \\ &=c \end{split}\end{equation}", "(3)")]
+    [InlineData(@"x \tag{1}", "(1)")]
+    [InlineData(@"\begin{aligned} a&=b \end{aligned}", "")]
+    public void EquationsHaveNumbers(string source, string expected)
+    {
+        var formula = Formula.Parse(source, true);
+        Assert.Null(formula.Error);
+        var (_, tags) = formula.Layout((text, _, _) => (text.Length * 0.5, 0.7, 0.2), 3);
+        Assert.Equal(expected.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length, tags.Count);
+        Assert.Equal(tags.Select(static t => t.Y).Order(), tags.Select(static t => t.Y));
+        var texts = XDocument.Parse(formula.ToMathML(3)).Descendants().Where(static e => e.Name.LocalName == "mtd" && ((string?)e.Attribute("style"))?.Contains("text-align:right", StringComparison.Ordinal) == true && ((string?)e.Attribute("style"))!.Contains("50%", StringComparison.Ordinal)).Select(static e => e.Value).Where(static v => v.Length > 0);
+        Assert.Equal(expected, string.Join(' ', texts));
+        Assert.Equal(expected.Split(' ').Count(static t => t is "(3)" or "(4)"), formula.NumberCount);
+    }
+
+    [Fact]
+    public void NumbersRunThroughTheDocument()
+    {
+        const string Equation = "$$\n\\begin{equation}\n@\n\\end{equation}\n$$\n\n";
+        var document = new TextDocument(Rope.From("# Title\n\n" + Equation.Replace('@', 'a') + "text $$\\begin{equation}no\\end{equation}$$\n\n$$\\begin{align}b\\\\c\\end{align}$$\n\n- item\n\n  " + Equation.Replace('@', 'd').Replace("\n", "\n  ", StringComparison.Ordinal).TrimEnd() + "\n\n```\n\\begin{equation}\n```\n\n" + Equation.Replace('@', 'e')));
+        var markdown = new MarkdownDocument(document, MarkdownOptions.Default);
+        int NumberOf(char name)
+        {
+            int start = 0;
+            foreach (var block in markdown.Blocks)
+            {
+                string text = document.Text.ToString(start, block.Length);
+                if (text.Contains($"\n{name}\n", StringComparison.Ordinal) || text.Contains($"  {name}\n", StringComparison.Ordinal)) return EquationNumbers.FirstOf(markdown, block, $"\\begin{{equation}}\n{name}\n\\end{{equation}}");
+                start += block.Length;
+            }
+            return 0;
+        }
+        Assert.Equal((1, 4, 5), (NumberOf('a'), NumberOf('d'), NumberOf('e')));
+        document.Insert(0, Equation.Replace('@', 'x'));
+        Assert.Equal((2, 5, 6), (NumberOf('a'), NumberOf('d'), NumberOf('e')));
+        string html = HtmlExport.Build(document.Text, markdown.Blocks, new HtmlExportOptions { Settings = new ExportSettings(), Syntax = MarkdownOptions.Default });
+        for (int i = 1; i <= 6; i++) Assert.Contains($"({i})", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("(7)", html, StringComparison.Ordinal);
     }
 
     [Fact]

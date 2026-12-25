@@ -513,7 +513,7 @@ internal sealed class TextFlow : IDisposable
     }
 
     /// <summary>Time that is spent on lines below a change before their wrapping is put off.</summary>
-    internal static double MostTime { get; set; } = 8;
+    internal static double MostTime { get; set; } = 4;
 
     /// <summary>Some lines are wrapped as they were before an edit. A flow that replaces this one goes on with them.</summary>
     public bool IsUnfinished { get; private set; }

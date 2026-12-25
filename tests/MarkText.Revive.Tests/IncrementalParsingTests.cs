@@ -98,6 +98,35 @@ public class IncrementalParsingTests
         Assert.Same(untouched, markdown.Blocks[15_000]);
     }
 
+    [Theory]
+    [MemberData(nameof(Seeds))]
+    public void EditsInVeryLongLinesEqualAFullParse(int seed)
+    {
+        string[] pieces = ["text", "中文", " ", "  ", "*", "[a]", "<b>", "$", "#", "=", "- ", ">", "x", "`", "|", "\n", "\\"];
+        string[] starts = ["words ", "中文", "- item ", "> quote ", "# heading ", "[a]: /url ", "| a | b |", "$$ x", "``` x", "1. one ", "a. x "];
+        var random = new Random(seed);
+        string Line() => starts[random.Next(3) == 0 ? random.Next(starts.Length) : 0] + string.Concat(Enumerable.Range(0, 6000).Select(i => i % 7 == 0 ? " and " : "wörd")) + (random.Next(3) == 0 ? "  " : "");
+        var document = new TextDocument(Rope.From(Line() + "\n" + Line() + "\n\n\n" + Line() + "\n===\n\n" + Line() + "\n"));
+        var markdown = new MarkdownDocument(document, s_all);
+        for (int step = 0; step < 60; step++)
+        {
+            int at = random.Next(document.Length + 1);
+            document.Replace(at, random.Next(3) == 0 ? random.Next(Math.Min(20, document.Length - at) + 1) : 0, random.Next(5) == 0 ? "" : pieces[random.Next(pieces.Length)]);
+            Assert.True(Dump(BlockParser.ParseAll(document.Text, s_all)) == Dump(markdown.Blocks), $"seed {seed} step {step}");
+        }
+    }
+
+    [Fact]
+    public void TypingInAVeryLongLineParsesNothing()
+    {
+        var document = new TextDocument(Rope.From(new string('a', 1_000_000)));
+        var markdown = new MarkdownDocument(document, s_all);
+        document.Insert(500_000, "x");
+        Assert.Equal(0, markdown.LastParsedLength);
+        document.Insert(500_000, "\n");
+        Assert.InRange(markdown.LastParsedLength, 1_000_000, 1_000_002);
+    }
+
     [Fact]
     public void LargePasteFinishesInTheBackgroundAndMatchesAFullParse()
     {

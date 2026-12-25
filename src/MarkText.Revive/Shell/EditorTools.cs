@@ -376,7 +376,7 @@ internal sealed partial class EditorTools
         {
             Remove(_formula);
             var palette = _view.Palette;
-            var visual = new FormulaVisual(palette, source, token.Node.Kind == InlineKind.DisplayMath, palette.FontSize * 1.1, palette.Brush("editorColor"), 700, _services["Invalid Mathematical Formula"]);
+            var visual = new FormulaVisual(palette, source, token.Node.Kind == InlineKind.DisplayMath, palette.FontSize * 1.1, palette.Brush("editorColor"), 700, _services["Invalid Mathematical Formula"], _view.NumberOf(source, _session.Markdown.Blocks[_session.Markdown.IndexOf(token.Start)]));
             _formula = Ui.Card(visual.ErrorText is { } error ? Ui.Text(error, 13, "deleteColor") : new VisualHost(visual), 8, new Thickness(12, 8, 12, 8));
             _formula.IsHitTestVisible = false;
             _formulaSource = source;

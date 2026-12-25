@@ -92,7 +92,41 @@ internal sealed partial class EditorView
         return true;
     }
 
-    private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth)
+    private Func<ProjectionRun, RunProperties, double, InlineVisual?> ObjectsOf(int block)
+    {
+        // The index is no longer right when lines are laid out later, after an edit above.
+        var top = Session.Markdown.Blocks[block];
+        return (run, properties, maxWidth) => CreateObject(run, properties, maxWidth, top);
+    }
+
+    private bool _hasNumbers;
+
+    /// <summary>Number of the first equation of a formula, or null when it has none.</summary>
+    public int? NumberOf(string source, TopBlock? block)
+    {
+        if (!EquationNumbers.MayBeIn(source)) return null;
+        _hasNumbers = true;
+        return block is null ? 1 : EquationNumbers.FirstOf(Session.Markdown, block, source);
+    }
+
+    /// <summary>Draws the formulas anew whose numbers an edit has changed.</summary>
+    private void UpdateNumbers(BlocksChangedEventArgs e)
+    {
+        if (!_hasNumbers) return;
+        int before = e.Removed.Sum(EquationNumbers.KnownIn), after = 0, start = e.Start;
+        foreach (var block in e.Added)
+        {
+            after += EquationNumbers.In(Session.Text, start, block, Session.Markdown.Options);
+            start += block.Length;
+        }
+        if (before == after) return;
+        foreach (var layout in _measured)
+            layout.IsStale |= layout is DrawnLayout { Content: Preview { FirstNumber: not null } } || layout.Flows.Any(static f => f.Flow.Objects?.Exists(static o => o.Visualization is FormulaVisual { FirstNumber: not null }) == true);
+    }
+
+    private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth) => CreateObject(run, properties, maxWidth, null);
+
+    private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth, TopBlock? block)
     {
         if (run.Object == InlineObject.Image && ImageAttributes.Read(run.Node) is { } image)
         {
@@ -100,7 +134,8 @@ internal sealed partial class EditorView
             return new ImageVisual(Palette, entry, maxWidth, image.Width, image.Height, image.Alt, Services.Text("revive.loadImage"), MaxObjectHeight);
         }
         if (run.Object is InlineObject.Math or InlineObject.DisplayMath)
-            return new FormulaVisual(Palette, run.Node!.Literal!, run.Object == InlineObject.DisplayMath, properties.FontRenderingEmSize, properties.ForegroundBrush, maxWidth, Services.Text("Invalid Mathematical Formula"));
+            return new FormulaVisual(Palette, run.Node!.Literal!, run.Object == InlineObject.DisplayMath, properties.FontRenderingEmSize, properties.ForegroundBrush, maxWidth, Services.Text("Invalid Mathematical Formula"),
+                run.Object == InlineObject.DisplayMath ? NumberOf(run.Node.Literal!, block) : null);
         return null;
     }
 

@@ -42,10 +42,11 @@ public static partial class HtmlExport
     public static string Build(Rope text, IReadOnlyList<TopBlock> blocks, HtmlExportOptions options)
     {
         var settings = options.Settings;
+        int equation = 1;
         string body = HtmlRenderer.Render(text, blocks, options.Syntax, new HtmlRenderOptions
         {
             HeadingIds = true, Sanitize = true, ShowFrontMatter = settings.ShowFrontMatter, SoftBreakAsSpace = options.SoftBreakAsSpace, BreaksInItems = true,
-            Math = ToMathML, CodeBlock = (language, code) => Code(language, code, options.Diagram),
+            Math = (source, isDisplay) => ToMathML(source, isDisplay, ref equation), CodeBlock = (language, code) => Code(language, code, options.Diagram),
             ImageSource = url => Resolve(url, options), LinkTarget = url => Resolve(url, options),
         });
         var toc = TocLine().Match(body);
@@ -98,14 +99,13 @@ public static partial class HtmlExport
 
         """;
 
-    private static string? ToMathML(string source, bool isDisplay)
+    private static string? ToMathML(string source, bool isDisplay, ref int equation)
     {
-        try
-        {
-            var (node, tag) = MathParser.Parse(source, isDisplay);
-            return MathMLWriter.Write(node, tag, isDisplay);
-        }
-        catch (MathException) { return null; }
+        var formula = Formula.Parse(source, isDisplay);
+        if (formula.Error is not null) return null;
+        string result = formula.ToMathML(equation);
+        equation += formula.NumberCount;
+        return result;
     }
 
     private static string? Code(string language, string code, Func<string, string, string?>? diagram)

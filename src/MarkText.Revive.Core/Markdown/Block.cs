@@ -175,6 +175,9 @@ public sealed class TopBlock
     /// <summary>Editor units with the position flags they were built for.</summary>
     internal (Editing.EditorUnit[] Units, int Flags)? Units { get; set; }
 
+    /// <summary>How many equation numbers the formulas inside take, once <see cref="EquationNumbers"/> has counted them.</summary>
+    internal int? Equations { get; set; }
+
     /// <summary>Statistics cache owned by <see cref="DocumentStatistics"/>.</summary>
     internal WordCount? Count { get; set; }
 

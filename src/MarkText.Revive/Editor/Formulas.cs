@@ -7,32 +7,32 @@ namespace MarkText.Revive.Editor;
 internal static class FormulaRenderer
 {
     private const int MostKept = 2000;
-    private static readonly Dictionary<(string Source, bool IsDisplay), Rendered> s_cache = [];
+    private static readonly Dictionary<(string Source, bool IsDisplay, int FirstNumber), Rendered> s_cache = [];
     private static readonly Lazy<GlyphTypeface> s_font = new(static () => new GlyphTypeface(new Uri(Path.Combine(AppContext.BaseDirectory, "Fonts", "latinmodern-math.otf"))));
     private static readonly Typeface s_text = new(Fonts.Family("Open Sans", "Open Sans", false), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     /// <summary>KaTeX sets formulas this much larger than the text around them, so their letters look equally large.</summary>
     public const double Scale = 1.21;
 
-    public sealed record Rendered(string? Error, MathBox? Body, MathBox? Tag);
+    public sealed record Rendered(string? Error, MathBox? Body, List<(MathBox Box, double Y)> Tags);
 
-    public static Rendered Get(string source, bool isDisplay)
+    public static Rendered Get(string source, bool isDisplay, int firstNumber)
     {
         // Pages are laid out on a thread of their own.
-        lock (s_cache) if (s_cache.TryGetValue((source, isDisplay), out var known)) return known;
+        lock (s_cache) if (s_cache.TryGetValue((source, isDisplay, firstNumber), out var known)) return known;
         Rendered rendered;
         var formula = Formula.Parse(source, isDisplay);
-        if (formula.Error is not null) rendered = new Rendered(formula.Error, null, null);
+        if (formula.Error is not null) rendered = new Rendered(formula.Error, null, []);
         else
         {
-            var (body, tag) = formula.Layout(Measure);
-            rendered = new Rendered(null, body, tag);
+            var (body, tags) = formula.Layout(Measure, firstNumber);
+            rendered = new Rendered(null, body, tags);
         }
         lock (s_cache)
         {
             // Formulas are small, so forgetting all of them now and then is simpler than keeping track of their use.
             if (s_cache.Count >= MostKept) s_cache.Clear();
-            return s_cache[(source, isDisplay)] = rendered;
+            return s_cache[(source, isDisplay, firstNumber)] = rendered;
         }
     }
 
@@ -113,9 +113,10 @@ internal sealed class FormulaVisual : InlineVisual
     public override bool LooksLike(InlineVisual other) =>
         other is FormulaVisual formula && ReferenceEquals(formula._formula, _formula) && ReferenceEquals(formula._brush, _brush) && (formula._size, formula._left, formula.Width, formula.Height) == (_size, _left, Width, Height);
 
-    public FormulaVisual(Palette palette, string source, bool isDisplay, double textSize, Brush brush, double maxWidth, string invalid)
+    public FormulaVisual(Palette palette, string source, bool isDisplay, double textSize, Brush brush, double maxWidth, string invalid, int? firstNumber = null)
     {
-        _formula = FormulaRenderer.Get(source, isDisplay);
+        FirstNumber = firstNumber;
+        _formula = FormulaRenderer.Get(source, isDisplay, firstNumber ?? 1);
         _brush = brush;
         _color = palette.CssBrush;
         if (_formula.Body is not { } body)
@@ -126,7 +127,7 @@ internal sealed class FormulaVisual : InlineVisual
             return;
         }
         _size = textSize * FormulaRenderer.Scale;
-        _tagWidth = _formula.Tag is { } tag ? tag.Width + 1 : 0;
+        _tagWidth = _formula.Tags.Count > 0 ? _formula.Tags.Max(static t => t.Box.Width) + 1 : 0;
         // Too wide for the column: smaller is more useful than cut off.
         double width = (body.Width + _tagWidth) * _size;
         if (width > maxWidth) _size *= maxWidth / width;
@@ -138,6 +139,9 @@ internal sealed class FormulaVisual : InlineVisual
     }
 
     public string? ErrorText { get; }
+
+    /// <summary>Number of its first equation, if it has numbers. Formulas above can change it.</summary>
+    public int? FirstNumber { get; }
     public override double Width { get; }
     public override double Height { get; }
     public override double Baseline { get; }
@@ -150,6 +154,6 @@ internal sealed class FormulaVisual : InlineVisual
             return;
         }
         FormulaRenderer.Draw(dc, _formula.Body!, new Point(origin.X + _left, origin.Y + Baseline), _size, _brush, _color);
-        if (_formula.Tag is { } tag) FormulaRenderer.Draw(dc, tag, new Point(origin.X + Width - tag.Width * _size, origin.Y + Baseline), _size, _brush, _color);
+        foreach (var (tag, y) in _formula.Tags) FormulaRenderer.Draw(dc, tag, new Point(origin.X + Width - tag.Width * _size, origin.Y + Baseline + y * _size), _size, _brush, _color);
     }
 }

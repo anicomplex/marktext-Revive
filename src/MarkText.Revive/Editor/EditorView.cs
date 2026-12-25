@@ -299,6 +299,7 @@ internal sealed partial class EditorView : FrameworkElement
         CarryLeaves(e);
         for (int i = 0; i < e.Added.Count; i++) Estimate(e.Index + i);
         ForgetRemoved(e);
+        UpdateNumbers(e);
         _activeBlock = -1;
         _activeLeaf = null;
         if (Session.HasFolds) RefreshFolding();

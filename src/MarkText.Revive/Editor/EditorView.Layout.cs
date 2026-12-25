@@ -79,7 +79,7 @@ internal sealed partial class EditorView
                 }) { Version = _version, Width = width, BuiltStart = unit.Start, Role = role, ForCaretInside = false };
             }
             case UnitKind.Preview:
-                return CreatePreview(blockLayout.Leaf(unit.Leaf), unit, origin, width, role);
+                return CreatePreview(Session.Markdown.Blocks[block], blockLayout.Leaf(unit.Leaf), unit, origin, width, role);
             case UnitKind.TableRow:
                 return CreateRow(reference, blockLayout.Leaf(unit.Leaf), width, role, a, b, composition, replaced as TableRowLayout);
             case UnitKind.Code:
@@ -111,7 +111,7 @@ internal sealed partial class EditorView
         }
         var flow = new TextFlow(Palette, projection, role, width - padding.X, new FlowOptions
         {
-            Wrap = true, Objects = CreateObject, Composition = composition,
+            Wrap = true, Objects = ObjectsOf(reference.Block), Composition = composition,
             CompositionDisplay = composition is null ? 0 : projection.ToDisplay(text.FromSource(a)),
         }, (replaced as TextUnitLayout)?.Flow);
         return new TextUnitLayout(flow, text, padding, bottom)
@@ -237,6 +237,9 @@ internal sealed partial class EditorView
     private readonly Dictionary<string, (float Total, float Word)> _cellWidths = [];
     private int _cellWidthsVersion;
 
+    /// <summary>How much the columns of a table that has to wrap may be off after an edit.</summary>
+    internal static double ColumnTolerance { get; set; } = 24;
+
     private double[] ColumnsOf(LeafState state, Block table, int origin, double width)
     {
         if (state.Columns is not null && ReferenceEquals(state.ColumnsOf, table) && state.ColumnsVersion == _version) return state.Columns;
@@ -273,10 +276,20 @@ internal sealed partial class EditorView
                 : least >= available ? Math.Max(Palette.FontSize + padding, words[c] * available / least)
                 : words[c] + (longest[c] - words[c]) * (available - least) / (most - least));
         }
+        bool isSameView = state.ColumnsVersion == _version;
         (state.ColumnsOf, state.ColumnsVersion) = (table, _version);
         // The same widths keep the same array, by which rows recognize that they are still valid.
-        if (state.Columns is { } old && old.AsSpan().SequenceEqual(columns)) return old;
+        if (state.Columns is { } old && (old.AsSpan().SequenceEqual(columns) || isSameView && most > available && IsCloseTo(old, columns, words))) return old;
         return state.Columns = columns;
+
+        // Where the text of a table has to wrap, every typed character would move all columns a little and wrap every row again.
+        // They stay until it makes a difference.
+        bool IsCloseTo(double[] before, double[] after, ReadOnlySpan<double> needed)
+        {
+            if (before.Length != after.Length || Math.Abs(before.Sum() - available) > 2 * before.Length) return false;
+            for (int c = 0; c < before.Length; c++) if (Math.Abs(before[c] - after[c]) > ColumnTolerance * Palette.Unit || before[c] < Math.Min(after[c], needed[c]) - 0.5) return false;
+            return true;
+        }
     }
 
     private (float Total, float Word) MeasureCell(string text, bool isHeader)
@@ -333,7 +346,7 @@ internal sealed partial class EditorView
             var composed = c == caretCell ? composition : null;
             row.Add(new TextFlow(Palette, projection, role, Math.Max(10, columns[c] - 2 * TableRowLayout.PaddingX * Palette.Unit), new FlowOptions
             {
-                Wrap = true, Alignment = unit.Leaf.Alignments![c], Objects = CreateObject, Composition = composed,
+                Wrap = true, Alignment = unit.Leaf.Alignments![c], Objects = ObjectsOf(reference.Block), Composition = composed,
                 CompositionDisplay = composed is null ? 0 : projection.ToDisplay(text.FromSource(a)),
             }, replaced?.FlowAt(c)), text, segment);
         }

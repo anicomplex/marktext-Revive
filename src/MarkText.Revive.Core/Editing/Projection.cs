@@ -200,9 +200,7 @@ public sealed class Projection
         /// <summary>The display style is used only in paragraphs that hold nothing but such formulas, as the original does.</summary>
         public void Root(IReadOnlyList<InlineNode> nodes, int end)
         {
-            _isAllDisplayMath = !options.IsTableCell;
-            foreach (var node in nodes)
-                _isAllDisplayMath &= node.Kind is InlineKind.DisplayMath or InlineKind.SoftBreak or InlineKind.HardBreak || node.Kind == InlineKind.Text && text.AsSpan(node.Start, node.End - node.Start).IsWhiteSpace();
+            _isAllDisplayMath = !options.IsTableCell && InlineNode.AreDisplayFormulas(nodes, text);
             Nodes(nodes, end, InlineStyle.None, null);
         }
 

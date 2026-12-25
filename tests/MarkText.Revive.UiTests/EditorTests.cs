@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using MarkText.Revive.Core.Text;
+using MarkText.Revive.Editor;
 
 namespace MarkText.Revive.UiTests;
 
@@ -213,6 +214,28 @@ internal static class EditorTests
     }
 
     /// <summary>Renders every Markdown file of the picture folder, to look at.</summary>
+    [UiTest]
+    private static void EquationNumbersFollowEdits()
+    {
+        const string Equation = "$$\n\\begin{equation}\nx\n\\end{equation}\n$$\n\n";
+        using var bench = new Bench(Equation + "text\n\n" + Equation + "$$\\begin{equation}y\\end{equation}$$\n\nend\n");
+        Expect(1, 2, 3);
+        bench.View.Execute(s => s.MoveTo(s.Text.ToString().IndexOf("text", StringComparison.Ordinal)));
+        bench.View.Execute(static s => s.Paste("$$\n\\begin{align}\na\\\\\nb\n\\end{align}\n$$\n\n"));
+        Expect(1, 2, 4, 5);
+        bench.View.Execute(static s => s.Undo());
+        Expect(1, 2, 3);
+
+        void Expect(params int[] numbers)
+        {
+            Desk.Settle();
+            var blocks = bench.View.PlacedUnits.Select(static p => (p.Layout as DrawnLayout)?.Content is Preview { FirstNumber: { } number } ? number : 0);
+            var lines = bench.View.PlacedUnits.SelectMany(static p => p.Layout.Flows).SelectMany(static f => f.Flow.Objects ?? []).Select(static o => (o.Visualization as FormulaVisual)?.FirstNumber ?? 0);
+            string found = string.Join(' ', blocks.Concat(lines).Where(static n => n > 0).Order());
+            Check.That(found == string.Join(' ', numbers), $"numbers {found} instead of {string.Join(' ', numbers)}");
+        }
+    }
+
     [UiTest]
     private static void Pictures()
     {

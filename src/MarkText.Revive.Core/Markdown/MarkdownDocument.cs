@@ -154,6 +154,14 @@ public sealed class MarkdownDocument
         var change = e.Change;
         int first = IndexOf(change.Offset);
         int firstStart = StartOf(first);
+        if (WithinLongLine(e, _blocks[first], firstStart) is { } longer)
+        {
+            var before = _blocks[first];
+            LastParsedLength = 0;
+            Splice(first, 1, [longer]);
+            BlocksChanged?.Invoke(this, new BlocksChangedEventArgs(first, [before], [longer], change, firstStart));
+            return;
+        }
         // Text on the first line of a block can turn it into a continuation of the block above.
         if (first > 0 && change.Offset <= e.Before.LineEnd(e.Before.LineOf(firstStart))) first--;
         if (first > 0 && _options.FrontMatter && _blocks[0].Kind != BlockKind.FrontMatter && MayCompleteFrontMatter(e)) first = 0;
@@ -201,6 +209,33 @@ public sealed class MarkdownDocument
         if (HasDefinitions(removed) || HasDefinitions(added)) RebuildLinks();
         if (_pending is not null && !ReferenceEquals(_pending, pendingBefore)) StartBackground();
         BlocksChanged?.Invoke(this, new BlocksChangedEventArgs(first, removed, added, change, firstStart));
+    }
+
+    /// <summary>
+    /// Text in the middle of a very long line that starts with a letter cannot change what the line is, so the paragraph
+    /// only becomes longer or shorter. Without this, every key pressed in a line of a megabyte would read it anew.
+    /// </summary>
+    private static TopBlock? WithinLongLine(TextChangedEventArgs e, TopBlock block, int start)
+    {
+        const int LongBlock = 20_000, Decisive = 1000;
+        var change = e.Change;
+        if (block.Length < LongBlock || block.Kind != BlockKind.Paragraph || block.Definitions is not null || change.RemovedLength + change.InsertedLength > LongBlock) return null;
+        int from = change.Offset - start, to = from + change.RemovedLength;
+        var paragraph = block.Children[0];
+        for (int i = 1; i < block.Children.Length; i++) if (block.Children[i].Kind != BlockKind.Blank) return null;
+        if (!paragraph.Lines.Exists(l => l.Start + Decisive < from && to < l.End) || !char.IsLetter(e.After[LineOf(paragraph)]) || !IsPlain(e.Before, change.RemovedLength) || !IsPlain(e.After, change.InsertedLength)) return null;
+
+        var moved = new Block[block.Children.Length];
+        for (int i = 0; i < moved.Length; i++)
+        {
+            var old = block.Children[i];
+            moved[i] = new Block(old.Kind, old.Parent, old.Start <= from ? old.Start : old.Start + change.Delta) { End = old.End + change.Delta, Open = false, HasCaretLine = old.HasCaretLine };
+            foreach (var line in old.Lines) moved[i].Lines.Add(line.End <= from ? line : line.Start > from ? line with { Start = line.Start + change.Delta } : line with { Length = line.Length + change.Delta });
+        }
+        return new TopBlock(block.Length + change.Delta, block.LineBreaks, moved, null);
+
+        int LineOf(Block leaf) => start + leaf.Lines.Find(l => to < l.End).Start;
+        bool IsPlain(Rope text, int length) => length == 0 || text.ToString(change.Offset, length).AsSpan().IndexOfAny("\r\n|\\`") < 0;
     }
 
     private static bool MayCompleteFrontMatter(TextChangedEventArgs e)

@@ -96,6 +96,15 @@ internal sealed class MathParser
 
     private MathParser(string source, bool isDisplay) => (_source, _isDisplay) = (source, isDisplay);
 
+    /// <summary>What \tag and \notag say about the row of a numbered environment.</summary>
+    private sealed class RowTag
+    {
+        public MathNode? Tag { get; set; }
+        public bool HasNone { get; set; }
+    }
+
+    private RowTag? _row;
+
     /// <summary>Tag given by \tag, for display formulas.</summary>
     public MathNode? Tag { get; private set; }
 
@@ -586,11 +595,16 @@ internal sealed class MathParser
             case "Set": return new FencedNode("{", [new SpaceNode(3 / 18.0), Argument(), new SpaceNode(3 / 18.0)], "}") { Class = MathClass.Inner };
             case "tag" or "tag*":
                 if (!_isDisplay) throw new MathException(@"\tag works only in display equations", token.Position);
-                if (Tag is not null) throw new MathException(@"Multiple \tag", token.Position);
+                if ((_row is null ? Tag : _row.Tag) is not null) throw new MathException(@"Multiple \tag", token.Position);
                 var tag = TextArgument(MathVariant.Roman);
-                Tag = name == "tag" ? new ListNode([new TextNode("(", MathVariant.Roman), tag, new TextNode(")", MathVariant.Roman)]) : tag;
+                if (name == "tag") tag = new ListNode([new TextNode("(", MathVariant.Roman), tag, new TextNode(")", MathVariant.Roman)]);
+                if (_row is null) Tag = tag;
+                else _row.Tag = tag;
                 return null;
-            case "notag" or "nonumber" or "relax" or "allowbreak" or "nobreak" or "displaylimits" or "hfill" or "hfil":
+            case "notag" or "nonumber":
+                if (_row is not null) _row.HasNone = true;
+                return null;
+            case "relax" or "allowbreak" or "nobreak" or "displaylimits" or "hfill" or "hfil":
                 return null;
             case "label":
                 ArgumentTokens();
@@ -851,6 +865,8 @@ internal sealed class MathParser
     private MathNode Environment(Token token)
     {
         string name = ArgumentText(), plain = name.TrimEnd('*');
+        // KaTeX puts numbers only next to formulas on lines of their own.
+        List<MathNode?>? tags = _isDisplay && plain is "equation" or "align" or "alignat" or "gather" ? [] : null;
         ArrayNode array;
         switch (plain)
         {
@@ -868,9 +884,10 @@ internal sealed class MathParser
             case "aligned" or "align" or "split" or "alignat" or "alignedat" or "eqnarray":
                 if (plain is "aligned" or "alignedat" or "split") _ = OptionalTokens();
                 if (plain is "alignat" or "alignedat") ArgumentTokens();
-                array = new ArrayNode { IsAligned = true, Style = MathStyle.Display, ColumnGap = plain is "alignat" or "alignedat" ? 0 : 1, ExtraGap = 0.3 };
+                array = new ArrayNode { Tags = tags, IsAligned = true, Style = MathStyle.Display, ColumnGap = plain is "alignat" or "alignedat" ? 0 : 1, ExtraGap = 0.3 };
                 break;
-            case "gather" or "gathered" or "multline": array = new ArrayNode { Columns = "c", Style = MathStyle.Display, ExtraGap = 0.3 }; break;
+            case "gather" or "gathered" or "multline": array = new ArrayNode { Tags = tags, Columns = "c", Style = MathStyle.Display, ExtraGap = 0.3 }; break;
+            case "equation" when tags is not null: array = new ArrayNode { Tags = tags, Columns = "c", Style = MathStyle.Display }; break;
             case "equation" or "displaymath" or "math":
                 var body = List(static t => t.Text == @"\end");
                 End(name);
@@ -878,7 +895,7 @@ internal sealed class MathParser
             case "CD": return Diagram();
             default: throw new MathException($"No such environment: {name}", token.Position);
         }
-        Table(static t => t.Text == @"\end", array, false);
+        Table(static t => t.Text == @"\end", array, false, name == plain);
         End(name);
         array.Class = MathClass.Inner;
         return array;
@@ -892,10 +909,13 @@ internal sealed class MathParser
         if (actual != name) throw new MathException($"Mismatch: \\begin{{{name}}} matched by \\end{{{actual}}}", position);
     }
 
-    private ArrayNode Table(Func<Token, bool> isEnd, ArrayNode array, bool opens)
+    /// <param name="hasNumbers">Whether the rows of an environment with tags get numbers when they have no tag.</param>
+    private ArrayNode Table(Func<Token, bool> isEnd, ArrayNode array, bool opens, bool hasNumbers = false)
     {
         if (opens) Expect("{");
         var row = new List<MathNode>();
+        var outer = _row;
+        if (array.Tags is not null) _row = new RowTag();
         ReadLines();
         while (true)
         {
@@ -907,6 +927,7 @@ internal sealed class MathParser
             {
                 double gap = token.Text == @"\\" && OptionalTokens() is { } size ? Dimension(Join(size), token) : 0;
                 array.Rows.Add(row);
+                AddTag();
                 array.RowGaps.Add(gap);
                 array.Lines.Add(0);
                 row = [];
@@ -918,10 +939,19 @@ internal sealed class MathParser
             if (row.Count > 1 || cell.Items.Count > 0)
             {
                 array.Rows.Add(row);
+                AddTag();
                 array.RowGaps.Add(0);
                 array.Lines.Add(0);
             }
+            _row = outer;
             return array;
+        }
+
+        void AddTag()
+        {
+            if (array.Tags is null) return;
+            array.Tags.Add(_row!.Tag ?? (hasNumbers && !_row.HasNone ? NumberNode.Next : null));
+            _row = new RowTag();
         }
 
         void ReadLines()

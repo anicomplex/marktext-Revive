@@ -149,6 +149,14 @@ internal sealed class DecoratedNode(MathNode body, Decoration kind) : MathNode
     public double Amount { get; init; }
 }
 
+/// <summary>Place of an equation number, which depends on the formulas above.</summary>
+internal sealed class NumberNode : MathNode
+{
+    public static NumberNode Next { get; } = new();
+
+    public static MathNode Of(int number) => new TextNode($"({number})", MathVariant.Roman);
+}
+
 internal sealed class ArrayNode : MathNode
 {
     public List<List<MathNode>> Rows { get; } = [];
@@ -158,7 +166,11 @@ internal sealed class ArrayNode : MathNode
     /// <summary>Horizontal lines before each row, and after the last one.</summary>
     public List<int> Lines { get; } = [0];
 
-    /// <summary>Tag of a numbered row.</summary>
+    /// <summary>
+    /// What stands at the margin of each row, for the environments that number their rows. <see cref="NumberNode"/> stands
+    /// for the next number of the document, null for nothing.
+    /// </summary>
+    public List<MathNode?>? Tags { get; init; }
     public string Left { get; init; } = "";
     public string Right { get; init; } = "";
     public MathStyle Style { get; init; } = MathStyle.Text;
