@@ -185,6 +185,7 @@ internal static class Program
             else if (error is not null) Console.WriteLine(string.Join('\n', error.ToString().Split('\n').Where(static (line, i) => i == 0 || line.Contains(" in ", StringComparison.Ordinal) || line.Contains("--->", StringComparison.Ordinal)).Take(8)));
         }
         Console.WriteLine($"{passed} passed, {failed} failed");
+        using (var process = System.Diagnostics.Process.GetCurrentProcess()) Console.WriteLine($"At most {process.PeakWorkingSet64 >> 20} MB in memory");
         return failed == 0 ? 0 : 1;
     }
 }

@@ -7,7 +7,7 @@
     <RootNamespace>MarkText.Revive</RootNamespace>
     <AssemblyName>MarkTextRevive</AssemblyName>
     <AssemblyTitle>MarkText Revive</AssemblyTitle>
-    <ApplicationIcon>../../packages/desktop/static/icon.ico</ApplicationIcon>
+    <ApplicationIcon>Assets/icon.ico</ApplicationIcon>
     <StartupObject>MarkText.Revive.App</StartupObject>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <RuntimeIdentifiers>win-x64;win-arm64</RuntimeIdentifiers>
@@ -25,7 +25,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Resource Include="../../packages/desktop/static/icon.ico" Link="icon.ico" />
+    <Resource Include="Assets/icon.ico" Link="icon.ico" />
     <Content Include="../../LICENSE;../../THIRD-PARTY-NOTICES.txt" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="Fonts/*.ttf;Fonts/*.otf" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../packages/muya/src/assets/styles/fonts/DejaVuSansMono*.ttf" Link="Fonts/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

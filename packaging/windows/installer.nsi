@@ -31,10 +31,11 @@ VIAddVersionKey "ProductName" "${NAME}"
 VIAddVersionKey "FileDescription" "${NAME} Setup"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
-VIAddVersionKey "LegalCopyright" "MIT License"
+VIAddVersionKey "CompanyName" "anicomplex"
+VIAddVersionKey "LegalCopyright" "MarkText Revive by anicomplex, based on MarkText by Luo Ran and contributors. MIT License"
 
-!define MUI_ICON "..\..\packages\desktop\static\icon.ico"
-!define MUI_UNICON "..\..\packages\desktop\static\icon.ico"
+!define MUI_ICON "..\..\src\MarkText.Revive\Assets\icon.ico"
+!define MUI_UNICON "..\..\src\MarkText.Revive\Assets\icon.ico"
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_LANGDLL_ALLLANGUAGES
@@ -137,7 +138,7 @@ Section "$(SEC_APP)" SecApp
 
   !include "${FILES}\install.nsh"
   SetOutPath "$INSTDIR"
-  File /oname=markdown.ico "..\..\packages\desktop\build\icons\md.ico"
+  File /oname=markdown.ico "..\..\src\MarkText.Revive\Assets\markdown.ico"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortCut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${EXE}"
 
@@ -145,7 +146,7 @@ Section "$(SEC_APP)" SecApp
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "MarkText Revive contributors"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "anicomplex"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "URLInfoAbout" "https://github.com/anicomplex/marktext-Revive"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\Uninstall.exe"'

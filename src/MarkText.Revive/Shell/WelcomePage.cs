@@ -54,6 +54,8 @@ internal static class AboutDialog
 {
     public static string Version => typeof(AboutDialog).Assembly.GetCustomAttributes(typeof(System.Reflection.AssemblyInformationalVersionAttribute), false) is [System.Reflection.AssemblyInformationalVersionAttribute version] ? version.InformationalVersion.Split('+')[0] : "";
 
+    private const string Author = "anicomplex";
+
     public static void Show(MainWindow owner)
     {
         var services = owner.Services;
@@ -65,9 +67,14 @@ internal static class AboutDialog
         Line("MarkText Revive", 20, true, 12);
         Line(Version, 13, false, 4);
         Line($".NET {Environment.Version}  ·  {System.Runtime.InteropServices.RuntimeInformation.OSDescription}", 12, false, 4);
-        Line(services["revive.aboutNative"], 13, false, 14);
-        Line(services.Texts.Format("about.copyright", ("year", DateTime.Now.Year)), 12, false, 14);
-        Line(services["about.copyrightContributors"], 12, false, 2);
+        // The name of the original is put in here, because in translations it is replaced by the one of this program.
+        Line(services.Texts.Format("revive.aboutNative", ("original", "MarkText")), 13, false, 14);
+        var author = Ui.Button(services.Texts.Format("revive.aboutAuthor", ("name", Author)), () => owner.OpenLink("https://github.com/anicomplex/marktext-Revive"));
+        author.HorizontalAlignment = HorizontalAlignment.Center;
+        author.Margin = new Thickness(0, 14, 0, 0);
+        panel.Children.Add(author);
+        Line(services.Texts.Format("revive.aboutOrigin", ("original", "MarkText")), 12, false, 16);
+        Line(services.Texts.Format("about.copyright", ("year", DateTime.Now.Year)), 12, false, 2);
         var licenses = Ui.Button(services["revive.thirdParty"], () => owner.Start(Path.Combine(AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt")));
         licenses.HorizontalAlignment = HorizontalAlignment.Center;
         licenses.Margin = new Thickness(0, 18, 0, 0);
