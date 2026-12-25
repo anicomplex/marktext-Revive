@@ -15,11 +15,11 @@ internal static unsafe partial class ResizeTests
     private const int EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
     private const uint Behind = 0xFF00FF;
 
-    private enum Way { Still, Spoiled, Before, Now }
+    private enum Way { Still, Before, Now }
 
     /// <summary>
     /// Whenever the size changes, WPF has no picture for a moment, and what the system puts there must have the color of the
-    /// theme. The other films show that the test can see a flash: one has a white strip, one the frame that the window had before.
+    /// theme. The film with the frame that the window had before shows that the test can see a flash.
     /// </summary>
     [UiTest]
     private static void NothingFlashesWhileTheSizeChanges()
@@ -48,15 +48,15 @@ internal static unsafe partial class ResizeTests
                 var usual = new Dictionary<uint, int>();
                 Film(desk, Way.Still, usual);
                 Console.WriteLine($"     {theme}");
-                var spoiled = Film(desk, Way.Spoiled, usual);
-                Console.WriteLine($"     spoiled: {spoiled}");
-                Console.WriteLine($"     before:  {Film(desk, Way.Before, usual)}");
+                var before = Film(desk, Way.Before, usual);
+                Console.WriteLine($"     before: {before}");
                 var now = Film(desk, Way.Now, usual);
-                Console.WriteLine($"     now:     {now}");
-                Check.That(spoiled.Strange > 0, "the film does not show a white strip");
+                Console.WriteLine($"     now:    {now}");
                 Check.That(now.All > 50, "too few pictures");
                 // Without a graphics card, and in Wine, the picture gets to the screen in another way.
-                if (RenderCapability.Tier > 0) Check.That(now.Strange <= 1, "another color than that of the theme flashes up");
+                if (RenderCapability.Tier == 0) continue;
+                Check.That(before.Strange > 0, "the film does not show the flashes of the old frame");
+                Check.That(now.Strange <= 1, "another color than that of the theme flashes up");
             }
         }
         finally
@@ -163,15 +163,6 @@ internal static unsafe partial class ResizeTests
                 Volatile.Write(ref height, SmallHeight + size * 4);
                 long start = Stopwatch.GetTimestamp();
                 SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
-                // The test has to see a strip as wide as one step.
-                if (way == Way.Spoiled && step % 40 == 0)
-                {
-                    var strip = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.White, Left = 500, Top = 0, Width = 6, Height = 400, MinWidth = 0 };
-                    strip.Show();
-                    Desk.Pause(40);
-                    strip.Close();
-                }
-                whole.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
             Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
             Thread.Sleep(5);
