@@ -2,6 +2,7 @@
   "loadRemoteImages": false,
   "recentLimit": 20,
   "mica": true,
+  "titleBarPath": "full",
   "smartPunctuation": false,
   "history": true,
   "historyDays": 90,

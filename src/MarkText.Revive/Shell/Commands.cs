@@ -123,7 +123,7 @@ internal sealed partial class MainWindow
         Edit("format.clear-format", "menu.format.clearFormat", static s => s.ClearFormats(), icon: "clear");
 
         Add("window.minimize", "menu.window.minimize", () => WindowState = WindowState.Minimized);
-        Add("window.toggle-always-on-top", "menu.window.alwaysOnTop", () => Topmost = !Topmost, null, () => Topmost);
+        Add("window.toggle-always-on-top", "menu.window.alwaysOnTop", ToggleTopmost, null, () => Topmost, "pin");
         Add("window.zoomIn", "menu.window.zoomIn", () => Zoom(0.125));
         Add("window.zoomOut", "menu.window.zoomOut", () => Zoom(-0.125));
         Add("window.resetZoom", "menu.window.resetZoom", () => preferences.Set("zoom", 1.0));

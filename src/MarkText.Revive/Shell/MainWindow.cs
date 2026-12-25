@@ -75,7 +75,11 @@ internal sealed partial class MainWindow : Window
         };
         ApplyLayout();
         ShowActive();
-        SourceInitialized += (_, _) => HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnMessage);
+        SourceInitialized += (_, _) =>
+        {
+            HwndSource.FromHwnd(new WindowInteropHelper(this).Handle)?.AddHook(OnMessage);
+            if (!_isNative) SystemButtons.Remove(this);
+        };
         ContentRendered += (_, _) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => WarmUp.Start(services.Theme, services.Preferences, VisualTreeHelper.GetDpi(this).PixelsPerDip));
         LocationChanged += (_, _) => services.SessionChanged();
         SizeChanged += (_, _) => services.SessionChanged();
@@ -187,6 +191,7 @@ internal sealed partial class MainWindow : Window
         if (key is null or "sideBarVisible" or "tabBarVisible" or "tocPosition" or "tocVisible") ApplyLayout();
         if (key is null or "sourceCodeModeEnabled") foreach (var tab in Tabs) if (tab.Pane is { } pane) pane.IsSourceMode = Services.Preferences.Is("sourceCodeModeEnabled");
         if (key is null or "wordCount") _titleBar.UpdateCount();
+        if (key is null or "titleBarPath") _titleBar.Fit();
         if (key is null or "watcherUsePolling")
         {
             UpdateWatchers();
@@ -200,7 +205,7 @@ internal sealed partial class MainWindow : Window
         _sideBar.UpdateTexts();
         _outline.UpdateTexts();
         _find.UpdateTexts();
-        _titleBar.Update();
+        _titleBar.UpdateTexts();
         _strip.Rebuild();
         _welcome.UpdateTexts();
         if (_menuBar is not null) FillMenuBar();
@@ -212,6 +217,12 @@ internal sealed partial class MainWindow : Window
     }
 
     public void ToggleMaximized() => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+
+    public void ToggleTopmost()
+    {
+        Topmost = !Topmost;
+        _titleBar.UpdatePin();
+    }
 
     public void ToggleFullScreen()
     {
@@ -231,6 +242,7 @@ internal sealed partial class MainWindow : Window
             WindowState = WindowState.Maximized;
         }
         _titleBar.HasWindowButtons = !_isNative && !_isFullScreen;
+        _titleBar.HasPin = !_isFullScreen;
         ApplyLayout();
     }
 

@@ -9,6 +9,7 @@ internal sealed class Icon : FrameworkElement
     {
         ["menu"] = "M4,7 H20 M4,12 H20 M4,17 H20",
         ["minimize"] = "M5,12 H19", ["maximize"] = "M6,6 H18 V18 H6 Z", ["restore"] = "M6,9 H15 V18 H6 Z M9,9 V6 H18 V15 H15", ["close"] = "M6,6 L18,18 M18,6 L6,18",
+        ["pin"] = "M15.18,3.868 L20.13,8.818 M16.24,4.929 L12.35,8.818 L7.05,9.879 L14.12,16.95 L15.18,11.65 L19.07,7.757 M10.59,13.41 L5.99,18.01", ["pinned"] = "M8.5,4 H15.5 M10,4 V9.5 L7,14 H17 L14,9.5 V4 M12,14 V20.5",
         ["file"] = "M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19", ["folder"] = "M3,6 H10 L12,8 H21 V19 H3 Z", ["folder-open"] = "M3,19 V6 H10 L12,8 H19 V11 M3,19 L6,11 H22 L19,19 Z",
         ["folder-add"] = "M3,6 H10 L12,8 H21 V19 H3 Z M12,10.5 V16.5 M9,13.5 H15", ["file-add"] = "M6,3 H14 L19,8 V21 H6 Z M14,3 V8 H19 M12.5,11 V17 M9.5,14 H15.5",
         ["search"] = "M10.5,4 A6.5,6.5 0 1 1 10.49,4 Z M15.3,15.3 L20,20", ["settings"] = "M4,7 H10 M14,7 H20 M4,17 H6 M10,17 H20 M12,5 A2,2 0 1 1 11.99,5 Z M8,15 A2,2 0 1 1 7.99,15 Z",

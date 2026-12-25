@@ -72,6 +72,28 @@ internal static partial class Input
         Desk.Pause(80);
     }
 
+    /// <summary>Drags a window at its caption or its edge. The system does that in a loop of its own, so the mouse has its own thread.</summary>
+    public static void DragWindow(UIElement element, Point from, Vector by)
+    {
+        Point start = element.PointToScreen(from), end = element.PointToScreen(from + by);
+        var mouse = Task.Run(() =>
+        {
+            SetCursorPos((int)start.X, (int)start.Y);
+            Thread.Sleep(100);
+            mouse_event(2, 0, 0, 0, 0);
+            for (int i = 1; i <= 8; i++)
+            {
+                Thread.Sleep(40);
+                var at = start + (end - start) * (i / 8.0);
+                SetCursorPos((int)at.X, (int)at.Y);
+            }
+            Thread.Sleep(100);
+            mouse_event(4, 0, 0, 0, 0);
+        });
+        Desk.Wait(() => mouse.IsCompleted, "the mouse");
+        Desk.Pause(200);
+    }
+
     public static void Wheel(UIElement element, Point point, int notches)
     {
         Move(element, point);

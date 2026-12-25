@@ -41,6 +41,8 @@ The first start takes over the settings, key bindings, image folder and image up
 
 Type `/` in an empty line for the insert menu. All shortcuts can be changed under Preferences → Key bindings.
 
+The pin at the right of the title bar keeps the window on top. Under Preferences → Appearance the title bar can show the full path, only the name of the file, or the path when there is room for it.
+
 ## Themes made for Typora
 
 Choose **Theme → Typora Themes → Import Typora Theme…** and pick the `.css` file of the theme. A folder that belongs to it is copied as well. The theme is then in the Theme menu and under Preferences → Appearance. Fonts, sizes and widths that you have changed yourself go first. Margins between paragraphs, decorations and background pictures of a theme are not used.

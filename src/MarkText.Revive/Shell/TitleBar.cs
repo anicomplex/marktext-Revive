@@ -6,16 +6,22 @@ using System.Windows.Shapes;
 
 namespace MarkText.Revive.Shell;
 
-/// <summary>Caption with menu button, word count, path and window buttons.</summary>
+/// <summary>Caption with menu button, word count, path, pin and window buttons.</summary>
 internal sealed class TitleBar : Grid
 {
     public const double BarHeight = 32;
     private static readonly string[] s_counters = ["word", "character", "all", "paragraph"];
 
     private readonly MainWindow _window;
-    private readonly TextBlock _path = new() { TextTrimming = TextTrimming.None, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
+    private readonly TextBlock _path = new() { TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center, FontSize = 13 };
     private readonly Ellipse _dot = new() { Width = 8, Height = 8, Margin = new Thickness(0, 0, 6, 0), Opacity = 0.7, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _menu, _counter, _reading, _maximize;
+    private readonly Button _menu, _counter, _reading, _minimize, _maximize, _close;
+    private readonly ToggleButton _pin;
+    private readonly Border _middle;
+    private string _name = "";
+    private string[] _folders = [];
+    private double[] _widths = [0];
+    private int _shownFolders = -1;
     private readonly TextBlock _count = new() { FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
     private readonly StackPanel _buttons = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
 
@@ -33,44 +39,49 @@ internal sealed class TitleBar : Grid
         var left = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8, 0, 0, 0) }.Add(_menu, _counter, _reading);
         foreach (UIElement child in left.Children) System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(child, true);
 
-        // The path is cut at its start, the name of the file matters most.
         var middle = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }.Add(_dot, _path);
         _dot.Style(Shape.FillProperty, "highlightThemeColor");
         _path.Style(TextBlock.ForegroundProperty, "editorColor");
-        var clip = new Border { Child = middle, ClipToBounds = true, Margin = new Thickness(190, 0, 190, 0) };
+        _middle = new Border { Child = middle, ClipToBounds = true, Margin = new Thickness(190, 0, 190, 0) };
 
-        var minimize = CaptionButton("minimize", services["titleBar.minimize"], () => window.WindowState = WindowState.Minimized);
-        _maximize = CaptionButton("maximize", services["titleBar.maximize"], window.ToggleMaximized);
-        var close = CaptionButton("close", services["titleBar.close"], window.Close);
-        close.MouseEnter += (_, _) => (close.Background, close.Foreground) = (new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)), Brushes.White);
-        close.MouseLeave += (_, _) =>
+        _pin = CaptionButton(Ui.IconToggle("pin", services["menu.window.alwaysOnTop"], window.ToggleTopmost, 16));
+        _minimize = CaptionButton(Ui.IconButton("minimize", services["titleBar.minimize"], () => window.WindowState = WindowState.Minimized, 16));
+        _maximize = CaptionButton(Ui.IconButton("maximize", services["titleBar.maximize"], window.ToggleMaximized, 16));
+        _close = CaptionButton(Ui.IconButton("close", services["titleBar.close"], window.Close, 16));
+        _close.MouseEnter += (_, _) => (_close.Background, _close.Foreground) = (new SolidColorBrush(Color.FromRgb(0xC4, 0x2B, 0x1C)), Brushes.White);
+        _close.MouseLeave += (_, _) =>
         {
-            close.Background = Brushes.Transparent;
-            close.Style(Control.ForegroundProperty, "editorColor");
+            _close.Background = Brushes.Transparent;
+            _close.Style(Control.ForegroundProperty, "editorColor");
         };
-        _buttons.Add(minimize, _maximize, close);
-        this.Add(clip, left, _buttons);
+        _buttons.Add(_pin, _minimize, _maximize, _close);
+        this.Add(_middle, left, _buttons);
         window.StateChanged += (_, _) => ((Icon)_maximize.Content).Name_ = window.WindowState == WindowState.Maximized ? "restore" : "maximize";
-        window.Activated += (_, _) => clip.Opacity = 1;
-        window.Deactivated += (_, _) => clip.Opacity = 0.55;
-        SizeChanged += (_, _) => clip.Margin = new Thickness(Math.Min(190, ActualWidth / 4), 0, Math.Min(190, ActualWidth / 4), 0);
+        window.Activated += (_, _) => _middle.Opacity = 1;
+        window.Deactivated += (_, _) => _middle.Opacity = 0.55;
+        SizeChanged += (_, _) => Fit();
     }
 
     public Button MaximizeButton => _maximize;
     public Button MenuButton => _menu;
 
-    /// <summary>With the native title bar only the tools on the left remain here.</summary>
+    /// <summary>The native title bar has these itself.</summary>
     public bool HasWindowButtons
     {
-        set => _buttons.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+        set => _minimize.Visibility = _maximize.Visibility = _close.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    private static Button CaptionButton(string icon, string label, Action click)
+    public bool HasPin
     {
-        var button = Ui.IconButton(icon, label, click, 16);
+        set => _pin.Visibility = value ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private static T CaptionButton<T>(T button) where T : ButtonBase
+    {
         button.Width = 46;
         button.Height = BarHeight;
-        button.IsTabStop = false;
+        // A click must not take the keyboard away from the text.
+        button.Focusable = false;
         button.Style(Control.ForegroundProperty, "editorColor");
         System.Windows.Shell.WindowChrome.SetIsHitTestVisibleInChrome(button, true);
         return button;
@@ -80,24 +91,88 @@ internal sealed class TitleBar : Grid
     {
         var tab = _window.ActiveTab;
         _dot.Visibility = tab?.IsModified == true ? Visibility.Visible : Visibility.Hidden;
-        _path.Inlines.Clear();
+        UpdatePin();
         _counter.Visibility = _reading.Visibility = tab is null ? Visibility.Collapsed : Visibility.Visible;
         if (tab is null)
         {
-            _path.Inlines.Add(new Run("MarkText Revive"));
+            SetPath("MarkText Revive", []);
             return;
         }
         ((Icon)_reading.Content).Name_ = tab.IsReadOnly ? "lock" : "unlock";
         _reading.ToolTip = _window.Services[tab.IsReadOnly ? "readingMode.unlock" : "readingMode.lock"];
         AutomationProperties.SetName(_reading, (string)_reading.ToolTip);
-        if (tab.Folder is { } folder)
-        {
-            // Isolates keep the separators in order when a folder has a right-to-left name.
-            foreach (string part in folder.Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries).TakeLast(3))
-                _path.Inlines.Add(new Run($"\u2068{part}\u2069  ›  ") { Foreground = (Brush)FindResource("editorColor50") });
-        }
-        _path.Inlines.Add(new Run(tab.Title));
+        SetPath(tab.Title, (tab.Folder ?? "").Split(System.IO.Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries));
         UpdateCount();
+    }
+
+    public void UpdateTexts()
+    {
+        var services = _window.Services;
+        foreach (var (button, key) in ((ButtonBase, string)[])[(_menu, "titleBar.applicationMenu"), (_counter, "titleBar.documentStatistics.open"), (_pin, "menu.window.alwaysOnTop"), (_minimize, "titleBar.minimize"), (_maximize, "titleBar.maximize"), (_close, "titleBar.close")])
+        {
+            button.ToolTip = services[key];
+            AutomationProperties.SetName(button, services[key]);
+        }
+        Update();
+    }
+
+    /// <summary>The needle stands upright while the window is pinned, so the state does not depend on the color alone.</summary>
+    public void UpdatePin()
+    {
+        _pin.IsChecked = _window.Topmost;
+        ((Icon)_pin.Content).Name_ = _window.Topmost ? "pinned" : "pin";
+        _pin.Style(Control.ForegroundProperty, _window.Topmost ? "themeColor" : "editorColor");
+    }
+
+    private void SetPath(string name, string[] folders)
+    {
+        if (name == _name && folders.SequenceEqual(_folders)) return;
+        (_name, _folders, _shownFolders) = (name, folders, -1);
+        _widths = [.. Enumerable.Repeat(double.NaN, folders.Length + 1)];
+        Fit();
+    }
+
+    /// <summary>
+    /// Shows the folders for which there is room. Too long a path loses the folders at its start, or all of them if it is
+    /// to be shown whole or not at all. The name of the file is cut last.
+    /// </summary>
+    public void Fit()
+    {
+        if (ActualWidth == 0) return;
+        double side = Math.Min(190, ActualWidth / 4), right = Math.Max(side, _buttons.ActualWidth + 8);
+        _middle.Margin = new Thickness(side, 0, right, 0);
+        double room = Math.Max(0, ActualWidth - side - right - _dot.Width - _dot.Margin.Right);
+        string mode = _window.Services.Preferences.String("titleBarPath");
+        int count = mode == "name" ? 0 : _folders.Length;
+        while (count > 0 && WidthOf(count) > room) count = mode == "auto" ? 0 : count - 1;
+        if (count != _shownFolders) ShowPath(count);
+        _path.MaxWidth = room;
+    }
+
+    private double WidthOf(int folders)
+    {
+        if (!double.IsNaN(_widths[folders])) return _widths[folders];
+        ShowPath(folders);
+        _path.MaxWidth = double.PositiveInfinity;
+        _path.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+        return _widths[folders] = _path.DesiredSize.Width;
+    }
+
+    private void ShowPath(int folders)
+    {
+        _shownFolders = folders;
+        _path.Inlines.Clear();
+        if (folders > 0 && folders < _folders.Length) Add("…");
+        // Isolates keep the separators in order when a folder has a right-to-left name.
+        foreach (string part in _folders.TakeLast(folders)) Add($"\u2068{part}\u2069");
+        _path.Inlines.Add(new Run(_name));
+
+        void Add(string part)
+        {
+            var run = new Run(part + "  ›  ");
+            run.SetResourceReference(TextElement.ForegroundProperty, "editorColor50");
+            _path.Inlines.Add(run);
+        }
     }
 
     public void UpdateCount()
