@@ -99,6 +99,15 @@ jobs:
         run: |
           dotnet publish src/MarkText.Revive/MarkText.Revive.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:PublishReadyToRun=true -o out/app
           dotnet publish benchmarks/MarkText.Revive.Benchmarks/MarkText.Revive.Benchmarks.csproj -c Release -r win-x64 --self-contained true -p:PublishReadyToRun=true -o out/benchmarks
+      # The program prepares Chinese fonts for people who write Chinese, which it sees from their keyboards.
+      - name: Add a Chinese keyboard
+        shell: powershell
+        run: |
+          $languages = Get-WinUserLanguageList
+          $languages.Add('zh-Hans-CN')
+          Set-WinUserLanguageList $languages -Force
+          Add-Type -AssemblyName System.Windows.Forms
+          [System.Windows.Forms.InputLanguage]::InstalledInputLanguages | ForEach-Object { $_.Culture.Name }
       - name: Measure
         timeout-minutes: 15
         run: |

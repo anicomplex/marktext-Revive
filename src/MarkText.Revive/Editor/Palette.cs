@@ -317,19 +317,21 @@ internal static class Fonts
 
     public static FontFamily Interface { get; } = new("Segoe UI Variable Text, Segoe UI, Microsoft YaHei UI, Microsoft JhengHei UI, Yu Gothic UI, Malgun Gothic");
 
+    /// <summary>Chinese, Japanese and Korean share code points that look different, so the language of the interface decides.</summary>
+    public static string[] EastAsian => CultureInfo.CurrentUICulture.Name switch
+    {
+        "zh-TW" or "zh-HK" or "zh-Hant" => ["Microsoft JhengHei UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"],
+        ['j', 'a', ..] => ["Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", "Malgun Gothic"],
+        ['k', 'o', ..] => ["Malgun Gothic", "Microsoft YaHei UI", "Yu Gothic UI"],
+        _ => ["Microsoft YaHei UI", "Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic"],
+    };
+
     public static FontFamily Family(string css, string fallback, bool isCode)
     {
         var names = css.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(static n => n.Trim('"', '\'')).ToList();
         if (!names.Contains(fallback, StringComparer.OrdinalIgnoreCase)) names.Add(fallback);
         names.AddRange(isCode ? ["Cascadia Mono", "Consolas"] : ["Segoe UI"]);
-        // Chinese, Japanese and Korean share code points that look different, so the language of the interface decides.
-        names.AddRange(CultureInfo.CurrentUICulture.Name switch
-        {
-            "zh-TW" or "zh-HK" or "zh-Hant" => ["Microsoft JhengHei UI", "Microsoft YaHei UI", "Yu Gothic UI", "Malgun Gothic"],
-            ['j', 'a', ..] => ["Yu Gothic UI", "Meiryo UI", "Microsoft YaHei UI", "Malgun Gothic"],
-            ['k', 'o', ..] => ["Malgun Gothic", "Microsoft YaHei UI", "Yu Gothic UI"],
-            _ => (string[])["Microsoft YaHei UI", "Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic"],
-        });
+        names.AddRange(EastAsian);
         names.AddRange(["Segoe UI Emoji", "Segoe UI Symbol"]);
         return new FontFamily(s_folder, string.Join(", ", names.Select(static n => s_bundled.Contains(n) ? "./#" + n : n)));
     }

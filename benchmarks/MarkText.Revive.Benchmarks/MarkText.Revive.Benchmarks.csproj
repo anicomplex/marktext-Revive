@@ -10,6 +10,7 @@
     <AssemblyName>MarkTextReviveBenchmarks</AssemblyName>
     <IsPackable>false</IsPackable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TieredPGO>false</TieredPGO>
     <ApplicationManifest>../../src/MarkText.Revive/app.manifest</ApplicationManifest>
   </PropertyGroup>
 

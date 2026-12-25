@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace MarkText.Revive.Editor;
@@ -52,6 +54,8 @@ internal static class WarmUp
         if (s_isStarted) return;
         s_isStarted = true;
         var (syntax, settings) = (preferences.Markdown, preferences.Editor);
+        var languages = InputLanguageManager.Current.AvailableInputLanguages?.OfType<CultureInfo>() ?? [];
+        string? eastAsian = languages.Append(CultureInfo.CurrentUICulture).Any(static l => l.TwoLetterISOLanguageName is "zh" or "ja" or "ko") ? Fonts.EastAsian[0] : null;
         var thread = new Thread(() =>
         {
             try
@@ -59,7 +63,7 @@ internal static class WarmUp
                 var session = new EditorSession(new MarkdownDocument(new TextDocument(Rope.Empty), syntax) { SynchronousBudget = int.MaxValue }, settings);
                 var view = new EditorView(session, new Palette(theme, preferences, 1, pixelsPerDip)) { Services = new EditorServices() };
                 view.SetPageWidth(700);
-                foreach (string text in (string[])[Sample, string.Concat(Enumerable.Repeat("A long line of text 很长的一行。", 1200))])
+                foreach (string text in (string[])[Sample, string.Concat(Enumerable.Repeat("A long line of text 很长的一行。", 200))])
                 {
                     session.SelectAll();
                     session.Paste(text);
@@ -69,6 +73,7 @@ internal static class WarmUp
                         foreach (var part in page) view.DrawPart(dc, part);
                     }
                 }
+                if (eastAsian is not null) foreach (var weight in (FontWeight[])[FontWeights.Normal, FontWeights.Bold]) ReadFont(eastAsian, weight);
             }
             catch (Exception)
             {
@@ -82,5 +87,17 @@ internal static class WarmUp
         };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
+    }
+
+    /// <summary>
+    /// The characters of these languages are spread over a file of 20 MB. Reading it once from start to end keeps it in
+    /// the memory that Windows has left, which is much faster than fetching a piece for every new character.
+    /// </summary>
+    private static void ReadFont(string family, FontWeight weight)
+    {
+        if (!new Typeface(new FontFamily(family), FontStyles.Normal, weight, FontStretches.Normal).TryGetGlyphTypeface(out var font) || !font.FontUri.IsFile) return;
+        using var file = File.OpenHandle(font.FontUri.LocalPath, options: FileOptions.SequentialScan);
+        byte[] buffer = new byte[64 * 1024];
+        for (long at = 0; RandomAccess.Read(file, buffer, at) is > 0 and var read;) at += read;
     }
 }
