@@ -41,6 +41,23 @@ The first start takes over the settings, key bindings, image folder and image up
 
 Type `/` in an empty line for the insert menu. All shortcuts can be changed under Preferences → Key bindings.
 
+## Themes made for Typora
+
+Choose **Theme → Import Theme** and pick the `.css` file of the theme. A folder that belongs to it is copied as well. The theme is then in the Theme menu and under Preferences → Appearance. Fonts, sizes and widths that you have changed yourself go first. Margins between paragraphs, decorations and background pictures of a theme are not used.
+
+## Version history
+
+Each save keeps the old version of a document, on this computer only. **File → Version History** compares, shows and restores them. Restoring is an edit like any other: `Ctrl+Z` undoes it, and the file does not change until you save. Versions are thinned out with time, and dropped after 90 days or beyond 500 MB. Preferences → Files changes these limits, turns the history off or deletes it.
+
+## Contents and references
+
+- `[TOC]` on a line of its own shows the table of contents. A click follows it.
+- `\label{name}` in a formula gives it a name, and `$\eqref{name}$` in the text refers to its number.
+
+## Export
+
+**File → Export** writes HTML, PDF and long images. **Save as Preset…** keeps the settings, and the preset is then in the Export menu for one click. A preset replaces only files that it has written itself, and asks before it replaces any other.
+
 ## Unsaved text
 
 Drafts are written while you type. After a crash, the next start brings back all tabs with their unsaved text.
