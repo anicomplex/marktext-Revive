@@ -8,7 +8,7 @@ namespace MarkText.Revive.Core.Diagrams.Vega;
 internal sealed class Row : Dictionary<string, object?>
 {
     public Row() : base(StringComparer.Ordinal) { }
-    public Row(Row other) : base(other, StringComparer.Ordinal) { }
+    public Row(Row other) : base(other, StringComparer.Ordinal) => Effort.Spend(other.Count + 1);
 }
 
 /// <summary>The rules of JavaScript for values, as far as charts depend on them.</summary>
@@ -34,6 +34,7 @@ internal static class Value
 
     private static Row Fill(Row row, JsonObject source)
     {
+        Effort.Spend(source.Count + 1);
         foreach (var (name, value) in source) row[name] = Of(value);
         return row;
     }
@@ -67,10 +68,32 @@ internal static class Value
         bool b => b ? "true" : "false",
         double d => Plain(d),
         DateTime t => t.ToString("ddd MMM dd yyyy HH:mm:ss", CultureInfo.InvariantCulture),
-        List<object?> list => string.Join(',', list.Select(Text)),
+        List<object?> list => Join(",", list),
         string s => s,
         _ => "[object Object]",
     };
+
+    /// <summary>How deep the list is that is being written. Every step of a chart can put one list into another.</summary>
+    [ThreadStatic] private static int s_depth;
+
+    public static string Join(string separator, List<object?> list)
+    {
+        const int MostDepth = 100;
+        if (s_depth >= MostDepth) throw new NotSupportedException("A list is nested too deeply.");
+        s_depth++;
+        try
+        {
+            var text = new System.Text.StringBuilder();
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (i > 0) text.Append(separator);
+                text.Append(Text(list[i]));
+                Effort.Spend(1 + separator.Length);
+            }
+            return Effort.Made(text.ToString());
+        }
+        finally { s_depth--; }
+    }
 
     private static string Plain(double d) => double.IsNaN(d) ? "NaN" : double.IsInfinity(d) ? d > 0 ? "Infinity" : "-Infinity"
         : Math.Abs(d) is >= 1e21 or (< 1e-6 and > 0) ? d.ToString("0.################e+0", CultureInfo.InvariantCulture) : d.ToString("0.#################", CultureInfo.InvariantCulture);

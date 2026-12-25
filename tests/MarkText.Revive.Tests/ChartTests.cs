@@ -177,6 +177,47 @@ public class ChartTests
     }
 
     /// <summary>Whatever stands in a document, the answer is a picture or a message, and it comes soon.</summary>
+    /// <summary>Small documents that ask for a lot of memory or time must end with a message, and soon.</summary>
+    [Fact]
+    public void GreedyChartsAreRefused()
+    {
+        const string Mark = "\"mark\":\"point\",\"encoding\":{\"x\":{\"field\":\"a\",\"type\":\"quantitative\"},\"tooltip\":{\"field\":\"a\"}}";
+        static string Steps(int count, string step) => string.Join(',', Enumerable.Repeat(step, count));
+        static string Calculate(string expression) => $$"""{"calculate":"{{expression}}","as":"a"}""";
+        const string Many = "\"data\":{\"sequence\":{\"start\":0,\"stop\":200000,\"as\":\"a\"}}", One = "\"data\":{\"values\":[{\"a\":\"x\"}]}";
+        string layer = "{" + Many + "," + Mark + "}";
+        string[] sources =
+        [
+            // The text doubles with every step.
+            $"{{{One},\"transform\":[{Steps(60, Calculate("datum.a + datum.a"))}],{Mark}}}",
+            $"{{{One},\"transform\":[{Steps(60, Calculate("replace(datum.a, 'x', datum.a + datum.a)"))}],{Mark}}}",
+            $"{{{One},\"transform\":[{Steps(60, Calculate("[datum.a, datum.a]"))},{Calculate("'' + datum.a")}],{Mark}}}",
+            // The list gets deeper with every step.
+            $"{{{One},\"transform\":[{Steps(50_000, Calculate("[datum.a]"))},{Calculate("'' + datum.a")}],{Mark}}}",
+            // Every record makes a long list, or walks through one.
+            $"{{{Many},\"transform\":[{Calculate("sequence(100000)")}],{Mark}}}",
+            $"{{{One},\"transform\":[{Calculate("sequence(100000)")},{Steps(2000, """{"calculate":"join(datum.a) + extent(datum.a)","as":"b"}""")}],{Mark}}}",
+            $"{{{Many},\"transform\":[{Steps(3000, Calculate("datum.a + 1"))}],{Mark}}}",
+            $"{{{Many},\"transform\":[{Steps(3000, """{"filter":"datum.a >= 0"}""")}],{Mark}}}",
+            $"{{{Many},\"transform\":[{{\"window\":[{{\"op\":\"mean\",\"field\":\"a\",\"as\":\"m\"}}]}}],{Mark}}}",
+            $"{{{Many},\"transform\":[{{\"window\":[{{\"op\":\"max\",\"field\":\"a\",\"as\":\"m\"}}],\"frame\":[-5000,5000]}}],{Mark}}}",
+            // Many views and layers.
+            $"{{\"layer\":[{Steps(500, layer)}]}}",
+            $"{{\"hconcat\":[{Steps(90, layer)}]}}",
+        ];
+        for (int i = 0; i < sources.Length; i++)
+        {
+            long before = GC.GetTotalAllocatedBytes();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var error = Record.Exception(() => VegaLite.ToSvg(sources[i], "Open Sans", false));
+            long made = (GC.GetTotalAllocatedBytes() - before) >> 20;
+            Assert.True(error is NotSupportedException or FormatException, $"{i}: {error?.GetType().Name ?? "drawn"}, {watch.ElapsedMilliseconds} ms, {made} MB");
+            Assert.True(watch.Elapsed < TimeSpan.FromSeconds(20) && made < 6000, $"{i}: {watch.ElapsedMilliseconds} ms, {made} MB");
+        }
+        // Numbers next to zero have no width of bins that could be written.
+        Assert.StartsWith("<svg", VegaLite.ToSvg("""{"data":{"values":[{"a":0},{"a":5e-324}]},"mark":"bar","encoding":{"x":{"bin":true,"field":"a"},"y":{"aggregate":"count"}}}""", "Open Sans", false));
+    }
+
     [Fact]
     public void DamagedChartsNeverBreakAnything()
     {

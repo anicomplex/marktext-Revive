@@ -54,10 +54,18 @@ internal sealed class Picture
         Include(x + other.Right, y + other.Bottom);
     }
 
-    public void Raw(string svg) => _svg.Append(svg);
+    /// <summary>The program that shows the picture has work with every shape, too.</summary>
+    private static void Count(int length) => Effort.Spend(200 + length);
+
+    public void Raw(string svg)
+    {
+        Count(svg.Length);
+        _svg.Append(svg);
+    }
 
     public void Line(double x1, double y1, double x2, double y2, string stroke, double width = 1, string more = "")
     {
+        Count(0);
         _svg.Append(CultureInfo.InvariantCulture, $"<line x1=\"{N(x1)}\" y1=\"{N(y1)}\" x2=\"{N(x2)}\" y2=\"{N(y2)}\" stroke=\"{Escape(stroke)}\" stroke-width=\"{N(width)}\"{more}/>");
         Include(x1, y1);
         Include(x2, y2);
@@ -66,17 +74,23 @@ internal sealed class Picture
     /// <param name="paint">Attributes for fill and stroke, with a space before each.</param>
     public void Box(double x, double y, double width, double height, string paint, double radius = 0)
     {
+        Count(0);
         _svg.Append(CultureInfo.InvariantCulture, $"<rect x=\"{N(x)}\" y=\"{N(y)}\" width=\"{N(width)}\" height=\"{N(height)}\"{(radius > 0 ? $" rx=\"{N(radius)}\"" : "")}{paint}/>");
         Include(x, y);
         Include(x + width, y + height);
     }
 
-    public void Path(string data, string paint) => _svg.Append(CultureInfo.InvariantCulture, $"<path d=\"{data}\"{paint}/>");
+    public void Path(string data, string paint)
+    {
+        Count(data.Length);
+        _svg.Append(CultureInfo.InvariantCulture, $"<path d=\"{data}\"{paint}/>");
+    }
 
     /// <param name="anchor">0 when x is the start of the text, 0.5 for its middle and 1 for its end.</param>
     /// <param name="baseline">Which part of the line stands at y: "top", "middle", "bottom" or "alphabetic".</param>
     public void Text(string text, double x, double y, double size, string color, double anchor = 0, string baseline = "alphabetic", bool isBold = false, double angle = 0, string more = "")
     {
+        Count(text.Length);
         var lines = text.Split('\n');
         double drop = baseline switch { "top" or "line-top" => 0.79 * size, "middle" => 0.3 * size, "bottom" or "line-bottom" => -0.21 * size, _ => 0 };
         if (lines.Length > 1 && baseline == "middle") drop -= (lines.Length - 1) * size * 0.58;

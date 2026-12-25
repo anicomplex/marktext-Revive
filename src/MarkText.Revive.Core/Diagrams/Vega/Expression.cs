@@ -27,7 +27,11 @@ internal sealed class Expression
     public static Func<Row, object?> Parse(string text)
     {
         var expression = new Expression(text);
-        return row => expression._root(row);
+        return row =>
+        {
+            Effort.Spend(expression._operations + 1);
+            return expression._root(row);
+        };
     }
 
     private FormatException Unexpected() => new(_at < _text.Length ? $"Unexpected “{_text[_at]}” in the expression “{_text}”" : $"The expression “{_text}” ends too early");
@@ -127,7 +131,7 @@ internal sealed class Expression
 
     private static int Whole(object? value) => Value.Number(value) is var d && double.IsFinite(d) ? unchecked((int)(long)d) : 0;
 
-    private static object Add(object? a, object? b) => a is string or List<object?> or Row || b is string or List<object?> or Row ? Value.Text(a) + Value.Text(b) : Value.Number(a) + Value.Number(b);
+    private static object Add(object? a, object? b) => a is string or List<object?> or Row || b is string or List<object?> or Row ? Effort.Made(Value.Text(a) + Value.Text(b)) : Value.Number(a) + Value.Number(b);
 
     private static bool Same(object? a, object? b, bool isStrict)
     {
@@ -308,7 +312,12 @@ internal sealed class Expression
 
     private static Node Call(string name, List<Node> arguments)
     {
-        object? A(Row row, int index) => index < arguments.Count ? arguments[index](row) : null;
+        object? A(Row row, int index)
+        {
+            object? value = index < arguments.Count ? arguments[index](row) : null;
+            Effort.Spend(value switch { List<object?> list => list.Count, string text => text.Length / 8, _ => 0 });
+            return value;
+        }
         double N(Row row, int index) => index < arguments.Count ? Value.Number(arguments[index](row)) : double.NaN;
         string S(Row row, int index) => Value.Text(A(row, index));
         DateTime? D(Row row, int index) => Value.Date(A(row, index));
@@ -375,10 +384,10 @@ internal sealed class Expression
                 {
                     string text = S(row, 0), what = S(row, 1);
                     int at = text.IndexOf(what, StringComparison.Ordinal);
-                    return at < 0 ? text : text[..at] + S(row, 2) + text[(at + what.Length)..];
+                    return at < 0 ? text : Effort.Made(text[..at] + S(row, 2) + text[(at + what.Length)..]);
                 };
-            case "split": return row => S(row, 0).Split(S(row, 1)).Select(static s => (object?)s).ToList();
-            case "join": return row => A(row, 0) is List<object?> list ? string.Join(arguments.Count > 1 ? S(row, 1) : ",", list.Select(Value.Text)) : null;
+            case "split": return row => Effort.Made(S(row, 0)).Split(S(row, 1)).Select(static s => (object?)s).ToList();
+            case "join": return row => A(row, 0) is List<object?> list ? Value.Join(arguments.Count > 1 ? S(row, 1) : ",", list) : null;
             case "inrange": return row => A(row, 1) is List<object?> { Count: 2 } r && N(row, 0) is var v && v >= Math.Min(Value.Number(r[0]), Value.Number(r[1])) && v <= Math.Max(Value.Number(r[0]), Value.Number(r[1]));
             case "span": return row => A(row, 0) is List<object?> { Count: > 0 } r ? Value.Number(r[^1]) - Value.Number(r[0]) : 0.0;
             case "extent": return row => A(row, 0) is List<object?> { Count: > 0 } r ? new List<object?> { r.Min(Value.Number), r.Max(Value.Number) } : null;
@@ -387,6 +396,7 @@ internal sealed class Expression
                 {
                     double start = arguments.Count > 1 ? N(row, 0) : 0, stop = N(row, arguments.Count > 1 ? 1 : 0), step = arguments.Count > 2 ? N(row, 2) : 1;
                     int count = (int)Math.Clamp(Math.Ceiling((stop - start) / step), 0, 100_000);
+                    Effort.Spend(4 * count);
                     return Enumerable.Range(0, count).Select(i => (object?)(start + i * step)).ToList();
                 };
             case "pad":

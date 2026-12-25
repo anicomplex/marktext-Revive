@@ -29,6 +29,7 @@ public static class VegaLite
 
     public static string ToSvg(string source, string font, bool isDark)
     {
+        Effort.Begin();
         var root = JsonNode.Parse(source, null, new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true, MaxDepth = 60 }) as JsonObject
             ?? throw new FormatException("A chart is an object in braces.");
         if (root.Text("$schema")?.Contains("/vega/", StringComparison.Ordinal) == true) throw new NotSupportedException("This is a chart in the language of Vega. Only Vega-Lite is supported.");

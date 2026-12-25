@@ -35,6 +35,7 @@ internal static class Transforms
             double start = sequence.Number("start") ?? 0, stop = sequence.Number("stop") ?? 0, step = sequence.Number("step") ?? 1;
             int count = (int)Math.Clamp(Math.Ceiling((stop - start) / step), 0, MostRows);
             string name = sequence.Text("as") ?? "data";
+            Effort.Spend(8 * count);
             for (int i = 0; i < count; i++) rows.Add(new Row { [name] = start + i * step });
             return rows;
         }
@@ -260,6 +261,7 @@ internal static class Transforms
     {
         var groups = new Dictionary<string, List<Row>>();
         var order = new List<List<Row>>();
+        Effort.Spend((rows.TryGetNonEnumeratedCount(out int count) ? count : 0) * (long)(by.Count + 1));
         foreach (var row in rows)
         {
             string key = by.Count == 1 ? Value.Key(Value.Get(row, by[0])) : string.Join('\u0001', by.Select(f => Value.Key(Value.Get(row, f))));
@@ -272,6 +274,7 @@ internal static class Transforms
     public static object? Summary(string op, string? field, List<Row> rows)
     {
         if (op == "count") return (double)rows.Count;
+        Effort.Spend(rows.Count);
         var all = rows.ConvertAll(r => field is null or "*" ? null : Value.Get(r, field));
         var valid = all.Where(static v => v is not null and not double.NaN and not "").ToList();
         switch (op)
@@ -346,6 +349,7 @@ internal static class Transforms
         {
             int level = (int)Math.Ceiling(Math.Log10(limit));
             step = Math.Max(least, Math.Pow(10, Math.Round(Math.Log10(span)) - level));
+            step = Math.Max(step, 1e-300);
             while (Math.Ceiling(span / step) > limit) step *= 10;
             foreach (double part in (double[])[5, 2])
             {
@@ -461,7 +465,6 @@ internal static class Transforms
         var copies = rows.ConvertAll(static r => new Row(r));
         foreach (var group in Groups(copies, Names(step["groupby"])))
         {
-            if ((double)group.Count * Math.Min(group.Count, before is { } b0 && after is { } a0 ? a0 - b0 : group.Count) > 5e7) throw new NotSupportedException("Too many records for a window of this size");
             var sorted = sort.Count == 0 ? group : [.. group.Order(Comparer<Row>.Create((a, b) => CompareBy(a, b, sort)))];
             foreach (var (op, field, param, name) in operations)
             {

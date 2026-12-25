@@ -63,6 +63,7 @@ internal sealed partial class Plot(JsonObject root, JsonObject config)
 
     private Func<Picture> Compose(JsonObject spec, List<Row>? rows, JsonObject encoding)
     {
+        Effort.Spend(1000);
         rows = spec["data"] is null ? rows ?? [] : Transforms.Load(spec["data"], root["datasets"]);
         rows = Transforms.Apply(rows, spec["transform"], root["datasets"]);
         if (spec["encoding"] is JsonObject own)
