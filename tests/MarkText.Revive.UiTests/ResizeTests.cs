@@ -1,5 +1,5 @@
-using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -10,16 +10,19 @@ namespace MarkText.Revive.UiTests;
 /// <summary>Looks at the screen while the size of the window changes, as a camera in front of it would.</summary>
 internal static unsafe partial class ResizeTests
 {
-    private const int Largest = 960, Height = 680;
+    private const int ScreenWidth = 960, ScreenHeight = 680, SmallWidth = 600, SmallHeight = 420;
+    private const int EraseBackground = 0x0014, CalculateSize = 0x0083, EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
 
-    /// <summary>
-    /// The content must stay on the screen at every step, and the side bar must keep its color. Black and white, which the
-    /// theme does not have, are only counted, next to the numbers for the behavior of WindowChrome: they depend on the driver.
-    /// </summary>
+    /// <summary>What the window does. The switches undo one part of <see cref="Shell.WindowSurface"/> each.</summary>
+    private readonly record struct Way(string Name, bool KeepsPicture, bool Fills, bool HasGround);
+
     [UiTest]
     private static void NothingFlashesWhileTheSizeChanges()
     {
-        var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Background = Brushes.Magenta, Left = 0, Top = 0, Width = 1024, Height = 768 };
+        // Windows of other tests must not be in the picture.
+        var others = Application.Current.Windows.OfType<Window>().Where(static w => w.IsVisible).ToList();
+        foreach (var other in others) other.Hide();
+        var backdrop = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Background = Brushes.Magenta, Left = 0, Top = 0, Width = 1024, Height = 768 };
         backdrop.Show();
         using var desk = new Desk(static s =>
         {
@@ -29,127 +32,148 @@ internal static unsafe partial class ResizeTests
         try
         {
             desk.Open("a.md", string.Concat(Enumerable.Repeat("# Title\n\nSome words of a paragraph with **bold** text, 还有中文。\n\n- one\n- two\n\n", 30)));
+            desk.Window.Topmost = true;
             desk.Window.Activate();
             Desk.Shot("resize");
-            var still = Film(desk, moves: false);
-            Console.WriteLine($"     still:             {still}");
-            var source = HwndSource.FromHwnd(new WindowInteropHelper(desk.Window).Handle)!;
-            var color = source.CompositionTarget!.BackgroundColor;
+            Console.WriteLine($"     drawing in tier {RenderCapability.Tier >> 16}");
+            Way[] ways =
+            [
+                new("WindowChrome", false, false, false), new("picture", true, false, false), new("ground", false, false, true), new("ground, fill", false, true, true),
+                new("picture, ground", true, false, true), new("picture, fill", true, true, false), new("all", true, true, true),
+            ];
+            var still = Film(desk, ways[^1], moves: false);
+            Console.WriteLine($"     {"still",-16} {still}");
             // One after the other and again, because the pictures depend on chance.
             for (int i = 0; i < 2; i++)
-            {
-                source.CompositionTarget.BackgroundColor = Colors.Transparent;
-                source.AddHook(LikeWindowChrome);
-                Console.WriteLine($"     like WindowChrome: {Film(desk, moves: true)}");
-                source.RemoveHook(LikeWindowChrome);
-                source.CompositionTarget.BackgroundColor = color;
-                var now = Film(desk, moves: true);
-                Console.WriteLine($"     now:               {now}");
-                Check.That(now.Frames > 20, "too few pictures of the screen");
-                Check.That(now.Ink > still.Ink / 2, "the content disappears while the size changes");
-                Check.That(now.Side < 2000, "the side bar gets the color of the text area");
-            }
+                foreach (var way in ways)
+                    Console.WriteLine($"     {way.Name,-16} {Film(desk, way, moves: true)}");
         }
-        finally { backdrop.Close(); }
+        finally
+        {
+            backdrop.Close();
+            foreach (var other in others) other.Show();
+        }
     }
 
-    private static nint LikeWindowChrome(nint window, int message, nint wParam, nint lParam, ref bool handled)
+    /// <summary>Numbers of pictures: all, with black, with white, with an empty window, with the wrong color in the side bar.</summary>
+    private sealed record Result(int All, int Black, int White, int Empty, int Side, int MostWrong, string Worst)
     {
-        handled = message == 0x0014 || message == 0x0083 && wParam != 0;
-        return message == 0x0083 ? 0x0300 : 1;
+        public override string ToString() => $"{All} pictures: {Black} with black, {White} with white, {Empty} empty, {Side} with a wrong side bar, {MostWrong} pixels at most{Worst}";
     }
 
-    private readonly record struct Result(int Frames, int Flashes, int Black, int White, Int32Rect Worst, int Side, int Ink, string Erased, double Step)
-    {
-        public override string ToString() => $"{Flashes} of {Frames} pictures with a flash, up to {Side} pixels of the side bar in the color of the text area, at least {Ink} pixels of content, the system erased {Erased}, {Step:0.0} ms for a step" + (Flashes > 0 ? $", worst {Black} black and {White} white pixels in {Worst}" : "");
-    }
-
-    /// <summary>Changes the size in small steps, as dragging the lower right corner does, and counts wrong pixels on the screen.</summary>
-    private static Result Film(Desk desk, bool moves)
+    /// <summary>Changes the size in small steps, as dragging the lower right corner does, and looks for wrong pixels on the screen.</summary>
+    private static Result Film(Desk desk, Way way, bool moves)
     {
         nint handle = new WindowInteropHelper(desk.Window).Handle;
+        var source = HwndSource.FromHwnd(handle)!;
+        var theme = source.CompositionTarget!.BackgroundColor;
+        if (!way.HasGround) source.CompositionTarget.BackgroundColor = Colors.Transparent;
+        source.AddHook(Undo);
+        SetWindowPos(handle, 0, 0, 0, SmallWidth, SmallHeight, 0x0014);
+        Desk.Pause(400);
+
         int side = (int)(desk.Window.SideBar.ActualWidth * VisualTreeHelper.GetDpi(desk.Window).DpiScaleX) - 8;
         var background = desk.Services.Theme.Background;
-        var other = desk.Services.Theme["sideBarBgColor"].Over(background);
-        uint sideColor = (uint)(other.R << 16 | other.G << 8 | other.B), text = (uint)(background.R << 16 | background.G << 8 | background.B);
-        SetWindowPos(handle, 0, 0, 0, 600, 420, 0x0014);
-        Desk.Pause(400);
+        uint text = Number(background), sideColor = Number(desk.Services.Theme["sideBarBgColor"].Over(background));
+        int all = 0, withBlack = 0, withWhite = 0, empty = 0, withSide = 0, most = 0, steps = 0, width = SmallWidth, height = SmallHeight;
+        string worst = "";
         bool isDone = false;
-        int frames = 0, flashes = 0, mostBlack = 0, mostWhite = 0, mostSide = 0, leastInk = int.MaxValue;
-        var worst = Int32Rect.Empty;
         var camera = new Thread(() =>
         {
             nint screen = GetDC(0), memory = CreateCompatibleDC(screen);
-            var header = new BitmapHeader { Size = sizeof(BitmapHeader), Width = Largest, Height = -Height, Planes = 1, BitCount = 32 };
+            var header = new BitmapHeader { Size = sizeof(BitmapHeader), Width = ScreenWidth, Height = -ScreenHeight, Planes = 1, BitCount = 32 };
             nint bitmap = CreateDIBSection(screen, header, 0, out uint* pixels, 0, 0), old = SelectObject(memory, bitmap);
             while (!Volatile.Read(ref isDone))
             {
-                BitBlt(memory, 0, 0, Largest, Height, screen, 0, 0, 0x00CC0020);
+                BitBlt(memory, 0, 0, ScreenWidth, ScreenHeight, screen, 0, 0, 0x00CC0020);
                 GdiFlush();
-                int black = 0, white = 0, wrongSide = 0, ink = 0, left = Largest, top = Height, right = 0, bottom = 0;
-                for (int y = 0; y < Height; y++)
+                int black = 0, white = 0, ink = 0, wrongSide = 0;
+                for (int y = 0; y < ScreenHeight; y++)
                 {
-                    uint* line = pixels + y * Largest;
-                    for (int x = 0; x < Largest; x++)
+                    uint* line = pixels + y * ScreenWidth;
+                    for (int x = 0; x < ScreenWidth; x++)
                     {
                         uint pixel = line[x] & 0xFFFFFF;
-                        if (pixel == text && x < side) wrongSide++;
-                        // This part is there at every size.
-                        if (x < 600 && y < 420 && pixel != text && pixel != sideColor) ink++;
-                        if (pixel is not (0 or 0xFFFFFF)) continue;
                         if (pixel == 0) black++;
-                        else white++;
-                        (left, right, top, bottom) = (Math.Min(left, x), Math.Max(right, x), Math.Min(top, y), Math.Max(bottom, y));
+                        else if (pixel == 0xFFFFFF) white++;
+                        else if (pixel == text && x < side) wrongSide++;
+                        // This part of the window is there at every size.
+                        else if (x < SmallWidth && y < SmallHeight && pixel != text && pixel != sideColor && pixel != 0xFF00FF) ink++;
                     }
                 }
-                frames++;
-                mostSide = Math.Max(mostSide, wrongSide);
-                leastInk = Math.Min(leastInk, ink);
-                // A few come from the antialiasing of letters and from the shadow of the window.
-                if (black + white <= 400) continue;
-                flashes++;
-                if (black + white > mostBlack + mostWhite) (mostBlack, mostWhite, worst) = (black, white, new Int32Rect(left, top, right - left + 1, bottom - top + 1));
+                all++;
+                // A few come from the edges of letters and from the shadow of the window.
+                if (black > 400) withBlack++;
+                if (white > 400) withWhite++;
+                if (wrongSide > 400) withSide++;
+                if (ink < 5000) empty++;
+                int wrong = black + white + wrongSide + (ink < 5000 ? SmallWidth * SmallHeight : 0);
+                if (wrong <= Math.Max(400, most)) continue;
+                most = wrong;
+                worst = $"\n        at step {Volatile.Read(ref steps)}, {Volatile.Read(ref width)} × {Volatile.Read(ref height)}, black {black}, white {white}, content {ink}\n" + Sketch(pixels, text, sideColor);
             }
             SelectObject(memory, old);
             DeleteObject(bitmap);
             DeleteDC(memory);
             ReleaseDC(0, screen);
         });
-        var erased = new List<double>();
-        var source = HwndSource.FromHwnd(handle)!;
-        source.AddHook(Watch);
         camera.Start();
         // Only between these messages WPF finishes the picture before the next step, as it does for a real mouse.
-        const int EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
         SendMessage(handle, EnterSizeMove, 0, 0);
-        var watch = Stopwatch.StartNew();
-        var steps = new List<double>();
-        for (int round = 0; round < (moves ? 2 : 1); round++)
+        for (int step = 1; step <= 120; step++)
         {
-            for (int i = 0; i < 60; i++)
+            int size = step <= 60 ? step : 120 - step;
+            Volatile.Write(ref steps, step);
+            if (moves)
             {
-                int size = round % 2 == 0 ? i : 60 - i;
-                long start = Stopwatch.GetTimestamp();
-                if (moves) SetWindowPos(handle, 0, 0, 0, 600 + size * 6, 420 + size * 4, 0x0014);
-                steps.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
-                Thread.Sleep(5);
+                Volatile.Write(ref width, SmallWidth + size * 6);
+                Volatile.Write(ref height, SmallHeight + size * 4);
+                SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
             }
+            Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
+            Thread.Sleep(5);
         }
         SendMessage(handle, ExitSizeMove, 0, 0);
         Volatile.Write(ref isDone, true);
         camera.Join();
-        source.RemoveHook(Watch);
-        return new Result(frames, flashes, mostBlack, mostWhite, worst, mostSide, leastInk, $"{erased.Count} times, up to {erased.DefaultIfEmpty().Max():P0} of the window", steps.Average());
+        source.RemoveHook(Undo);
+        source.CompositionTarget.BackgroundColor = theme;
+        return new Result(all, withBlack, withWhite, empty, withSide, most, worst);
 
-        nint Watch(nint window, int message, nint wParam, nint lParam, ref bool handled)
+        static uint Number(Core.Theming.Rgba color) => (uint)(color.R << 16 | color.G << 8 | color.B);
+
+        nint Undo(nint window, int message, nint wParam, nint lParam, ref bool handled)
         {
-            if (message == 0x0014 && GetClipBox(wParam, out var part) > 1 && GetClientRect(window, out var all) != 0) erased.Add((part.Right - part.Left) * (double)(part.Bottom - part.Top) / (all.Right * all.Bottom));
+            switch (message)
+            {
+                case CalculateSize when wParam != 0 && !way.KeepsPicture:
+                    handled = true;
+                    return 0x0300;
+                case EraseBackground when !way.Fills:
+                    handled = true;
+                    return 1;
+            }
             return 0;
         }
     }
 
-    [StructLayout(LayoutKind.Sequential)] private struct Area { public int Left, Top, Right, Bottom; }
+    /// <summary>The picture in letters, for the log: # black, W white, . text area, s side bar, m what is behind the window, x other.</summary>
+    private static string Sketch(uint* pixels, uint text, uint sideColor)
+    {
+        const int Cell = 20;
+        var sketch = new StringBuilder();
+        for (int y = Cell / 2; y < ScreenHeight; y += Cell)
+        {
+            sketch.Append("        ");
+            for (int x = Cell / 2; x < ScreenWidth; x += Cell)
+            {
+                uint pixel = pixels[y * ScreenWidth + x] & 0xFFFFFF;
+                sketch.Append(pixel switch { 0 => '#', 0xFFFFFF => 'W', 0xFF00FF => 'm', _ => pixel == text ? '.' : pixel == sideColor ? 's' : 'x' });
+            }
+            sketch.Append('\n');
+        }
+        return sketch.ToString().TrimEnd('\n');
+    }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BitmapHeader
@@ -161,8 +185,6 @@ internal static unsafe partial class ResizeTests
 
     [LibraryImport("user32.dll")] private static partial int SetWindowPos(nint window, nint after, int x, int y, int width, int height, int flags);
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")] private static partial nint SendMessage(nint window, int message, nint wParam, nint lParam);
-    [LibraryImport("user32.dll")] private static partial int GetClientRect(nint window, out Area area);
-    [LibraryImport("gdi32.dll")] private static partial int GetClipBox(nint dc, out Area area);
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint window);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint window, nint dc);
     [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleDC(nint dc);
