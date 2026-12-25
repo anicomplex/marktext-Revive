@@ -2,6 +2,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
+using System.Windows.Shell;
 using System.Runtime.InteropServices;
 
 namespace MarkText.Revive.Shell;
@@ -102,18 +103,25 @@ internal static class Ui
     [DllImport("dwmapi.dll")]
     private static extern int DwmSetWindowAttribute(nint window, int attribute, ref int value, int size);
 
-    /// <summary>Tells the system whether its part of the window, such as border and native caption, is dark.</summary>
-    public static void ApplyFrame(Window window, bool isDark)
+    /// <summary>Tells the system how its part of the window looks: border, native caption and the ground behind the content.</summary>
+    public static void ApplyFrame(Window window, Core.Theming.Theme theme)
     {
         nint handle = new WindowInteropHelper(window).Handle;
         if (handle == 0) return;
-        int dark = isDark ? 1 : 0, round = 2;
+        int dark = theme.IsDark ? 1 : 0, round = 2;
         DwmSetWindowAttribute(handle, 20, ref dark, sizeof(int));
         DwmSetWindowAttribute(handle, 33, ref round, sizeof(int));
+        if (WindowChrome.GetWindowChrome(window) is null) return;
+        // WPF has no picture for a moment whenever the size changes, and then the frame of the system shows through. It fills
+        // the whole window, so in the color of the theme nobody sees it. In its own it is white, or half transparent.
+        var color = theme.Background;
+        int caption = color.R | color.G << 8 | color.B << 16;
+        DwmSetWindowAttribute(handle, 35, ref caption, sizeof(int));
+        HwndSource.FromHwnd(handle)!.CompositionTarget!.BackgroundColor = Color.FromRgb(color.R, color.G, color.B);
     }
 
     /// <summary>Common look of all windows of the application. A window with a caption of its own sets its chrome before.</summary>
-    public static void Prepare(Window window, AppServices services, Func<double>? sideWidth = null)
+    public static void Prepare(Window window, AppServices services)
     {
         window.Icon = AppServices.AppIcon;
         window.FontFamily = Editor.Fonts.Interface;
@@ -121,11 +129,10 @@ internal static class Ui
         window.UseLayoutRounding = true;
         TextOptions.SetTextFormattingMode(window, TextFormattingMode.Display);
         window.Style(Control.BackgroundProperty, "editorBgColor").Style(Control.ForegroundProperty, "editorColor");
-        window.SourceInitialized += (_, _) => ApplyFrame(window, services.Theme.IsDark);
-        WindowSurface.Attach(window, services, sideWidth);
+        window.SourceInitialized += (_, _) => ApplyFrame(window, services.Theme);
         services.ThemeChanged += Follow;
         window.Closed += (_, _) => services.ThemeChanged -= Follow;
 
-        void Follow() => ApplyFrame(window, services.Theme.IsDark);
+        void Follow() => ApplyFrame(window, services.Theme);
     }
 }

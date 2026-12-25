@@ -12,12 +12,15 @@ namespace MarkText.Revive.UiTests;
 internal static unsafe partial class ResizeTests
 {
     private const int ScreenWidth = 960, ScreenHeight = 680, SmallWidth = 600, SmallHeight = 420;
-    private const int EraseBackground = 0x0014, CalculateSize = 0x0083, EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
+    private const int EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
     private const uint Behind = 0xFF00FF;
 
-    /// <summary>What the window does, with <see cref="Shell.WindowSurface"/> or without it.</summary>
-    private readonly record struct Way(string Name, bool HasSurface = true, bool IsDark = false, bool HasBrush = false, bool IsGlass = false, bool IsSoft = false, bool IsSpoiled = false);
+    private enum Way { Still, Spoiled, Before, Now }
 
+    /// <summary>
+    /// Whenever the size changes, WPF has no picture for a moment, and what the system puts there must have the color of the
+    /// theme. The other films show that the test can see a flash: one has a white strip, one the frame that the window had before.
+    /// </summary>
     [UiTest]
     private static void NothingFlashesWhileTheSizeChanges()
     {
@@ -38,18 +41,22 @@ internal static unsafe partial class ResizeTests
             desk.Window.Activate();
             Desk.Shot("resize");
             Console.WriteLine($"     drawing in tier {RenderCapability.Tier >> 16}");
-            Way[] ways = [new("spoiled", IsSpoiled: true), new("WindowChrome", HasSurface: false), new("surface"), new("other frame", IsDark: true), new("class brush", HasBrush: true), new("glass", IsGlass: true), new("software", IsSoft: true)];
-            for (int i = 0; i < 2; i++)
+            foreach (string theme in (string[])["gruvbox-light", "one-dark"])
             {
-                foreach (string theme in (string[])["gruvbox-light", "one-dark"])
-                {
-                    desk.Services.Preferences.Set("theme", theme);
-                    Desk.Pause(300);
-                    var usual = new Dictionary<uint, int>();
-                    var still = Film(desk, new Way("still"), false, usual);
-                    Console.WriteLine($"     {theme}\n     {"still",-16} {still}");
-                    foreach (var way in ways) Console.WriteLine($"     {way.Name,-16} {Film(desk, way, true, usual)}");
-                }
+                desk.Services.Preferences.Set("theme", theme);
+                Desk.Pause(300);
+                var usual = new Dictionary<uint, int>();
+                Film(desk, Way.Still, usual);
+                Console.WriteLine($"     {theme}");
+                var spoiled = Film(desk, Way.Spoiled, usual);
+                Console.WriteLine($"     spoiled: {spoiled}");
+                Console.WriteLine($"     before:  {Film(desk, Way.Before, usual)}");
+                var now = Film(desk, Way.Now, usual);
+                Console.WriteLine($"     now:     {now}");
+                Check.That(spoiled.Strange > 0, "the film does not show a white strip");
+                Check.That(now.All > 50, "too few pictures");
+                // Without a graphics card, and in Wine, the picture gets to the screen in another way.
+                if (RenderCapability.Tier > 0) Check.That(now.Strange <= 1, "another color than that of the theme flashes up");
             }
         }
         finally
@@ -66,24 +73,19 @@ internal static unsafe partial class ResizeTests
     }
 
     /// <summary>Changes the size in small steps, as dragging the lower right corner does, and looks for wrong pixels on the screen.</summary>
-    private static Result Film(Desk desk, Way way, bool moves, Dictionary<uint, int> usual)
+    private static Result Film(Desk desk, Way way, Dictionary<uint, int> usual)
     {
         nint handle = new WindowInteropHelper(desk.Window).Handle;
         var background = desk.Services.Theme.Background;
         var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(desk.Window);
         var glass = chrome.GlassFrameThickness;
-        nint brush = 0, oldBrush = 0;
         var source = HwndSource.FromHwnd(handle)!;
-        var theme = source.CompositionTarget!.BackgroundColor;
-        if (way.IsGlass)
+        if (way == Way.Before)
         {
-            chrome.GlassFrameThickness = new Thickness(-1);
-            source.CompositionTarget.BackgroundColor = theme;
+            chrome.GlassFrameThickness = new Thickness(0, 0, 0, 1);
+            source.CompositionTarget!.BackgroundColor = Colors.Transparent;
         }
-        if (way.HasBrush) oldBrush = SetClassLongPtr(handle, -10, brush = CreateSolidBrush(background.R | background.G << 8 | background.B << 16));
-        if (!way.HasSurface) source.CompositionTarget.BackgroundColor = Colors.Transparent;
-        source.AddHook(Undo);
-        if (way.IsDark) Shell.Ui.ApplyFrame(desk.Window, !desk.Services.Theme.IsDark);
+        bool moves = way != Way.Still;
         // At the largest size every part of the window shows as much of its color as it ever will.
         SetWindowPos(handle, 0, 0, 0, moves ? SmallWidth : SmallWidth + 360, moves ? SmallHeight : SmallHeight + 240, 0x0014);
         Desk.Pause(400);
@@ -162,7 +164,7 @@ internal static unsafe partial class ResizeTests
                 long start = Stopwatch.GetTimestamp();
                 SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
                 // The test has to see a strip as wide as one step.
-                if (way.IsSpoiled && step % 40 == 0)
+                if (way == Way.Spoiled && step % 40 == 0)
                 {
                     var strip = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.White, Left = 500, Top = 0, Width = 6, Height = 400, MinWidth = 0 };
                     strip.Show();
@@ -178,38 +180,14 @@ internal static unsafe partial class ResizeTests
         Desk.Pause(150);
         Volatile.Write(ref isDone, true);
         camera.Join();
-        source.RemoveHook(Undo);
-        if (way.IsDark) Shell.Ui.ApplyFrame(desk.Window, desk.Services.Theme.IsDark);
-        if (way.IsGlass) chrome.GlassFrameThickness = glass;
-        if (way.HasBrush)
+        if (way == Way.Before)
         {
-            SetClassLongPtr(handle, -10, oldBrush);
-            _ = DeleteObject(brush);
+            chrome.GlassFrameThickness = glass;
+            Shell.Ui.ApplyFrame(desk.Window, desk.Services.Theme);
         }
-        source.CompositionTarget.BackgroundColor = theme;
         return new Result(all, strange, empty, withSide, most, moves ? whole.Average() : 0, worst);
 
         static uint Number(Core.Theming.Rgba color) => (uint)(color.R << 16 | color.G << 8 | color.B);
-
-        nint Undo(nint window, int message, nint wParam, nint lParam, ref bool handled)
-        {
-            switch (message)
-            {
-                case EnterSizeMove when way.IsSoft:
-                    source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
-                    break;
-                case ExitSizeMove when way.IsSoft:
-                    source.CompositionTarget.RenderMode = RenderMode.Default;
-                    break;
-                case CalculateSize when wParam != 0 && !way.HasSurface:
-                    handled = true;
-                    return 0x0300;
-                case EraseBackground when !way.HasSurface:
-                    handled = true;
-                    return 1;
-            }
-            return 0;
-        }
     }
 
     /// <summary>The picture in letters, for the log: . text area, s side bar, m what is behind the window, W white, # the worst color, x other.</summary>
@@ -240,8 +218,6 @@ internal static unsafe partial class ResizeTests
 
     [LibraryImport("user32.dll")] private static partial int SetWindowPos(nint window, nint after, int x, int y, int width, int height, int flags);
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")] private static partial nint SendMessage(nint window, int message, nint wParam, nint lParam);
-    [LibraryImport("user32.dll", EntryPoint = "SetClassLongPtrW")] private static partial nint SetClassLongPtr(nint window, int index, nint value);
-    [LibraryImport("gdi32.dll")] private static partial nint CreateSolidBrush(int color);
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint window);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint window, nint dc);
     [LibraryImport("gdi32.dll")] private static partial nint CreateCompatibleDC(nint dc);

@@ -44,10 +44,10 @@ internal sealed partial class MainWindow : Window
         _isNative = services.Preferences.String("titleBarStyle") == "native";
         if (!_isNative)
         {
-            // Without glass the system keeps its shadow and the round corners, but draws no caption.
-            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = TitleBar.BarHeight, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(0, 0, 0, 1), CornerRadius = default, UseAeroCaptionButtons = false });
+            // The frame of the system lies behind the whole window, see Ui.ApplyFrame.
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = TitleBar.BarHeight, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(-1), CornerRadius = default, UseAeroCaptionButtons = false });
         }
-        Ui.Prepare(this, services, () => _sideColumn.ActualWidth);
+        Ui.Prepare(this, services);
         Folders = [.. restored?.Folders ?? []];
         Commands = CreateCommands();
         _titleBar = new TitleBar(this) { HasWindowButtons = !_isNative };
