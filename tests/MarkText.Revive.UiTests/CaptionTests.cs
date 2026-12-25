@@ -216,15 +216,15 @@ internal static partial class CaptionTests
         _ = SetWindowPos(Handle(desk), 0, 0, 0, 0, 0, 0x0037);
     }
 
-    /// <summary>The right end of the caption as it is on the screen.</summary>
+    /// <summary>The right end of the caption as it is on the screen, without the thin line that the system draws around a window.</summary>
     private static BitmapSource Picture(Desk desk, string name)
     {
         Desk.Pause(500);
         var bar = Bar(desk);
         const int Width = 200;
-        var corner = bar.PointToScreen(new Point(bar.ActualWidth - Width, 1));
-        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, Width, 30), old = SelectObject(memory, bitmap);
-        BitBlt(memory, 0, 0, Width, 30, screen, (int)corner.X, (int)corner.Y, 0x00CC0020);
+        var corner = bar.PointToScreen(new Point(bar.ActualWidth - Width - 2, 2));
+        nint screen = GetDC(0), memory = CreateCompatibleDC(screen), bitmap = CreateCompatibleBitmap(screen, Width, 29), old = SelectObject(memory, bitmap);
+        BitBlt(memory, 0, 0, Width, 29, screen, (int)corner.X, (int)corner.Y, 0x00CC0020);
         SelectObject(memory, old);
         var source = new FormatConvertedBitmap(Imaging.CreateBitmapSourceFromHBitmap(bitmap, 0, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()), PixelFormats.Bgr24, null, 0);
         DeleteObject(bitmap);
