@@ -320,18 +320,21 @@ internal static class ShellTests
         using var desk = new Desk();
         var tab = desk.Open("a.md", string.Concat(Enumerable.Repeat(Sample[Sample.IndexOf("# Sample", StringComparison.Ordinal)..], 40)));
         string pdf = Path.Combine(desk.Folder, "export.pdf");
-        var task = MarkText.Revive.Printing.PagePrinter.ExportPdfAsync(Exporting.JobOf(desk.Window, tab, new ExportSettings()), pdf);
         tab.View!.Execute(static s => s.MoveTo(12));
+        // A fast computer writes the file within a few keys, so it is written again until enough of them met.
         int typed = 0;
-        for (var watch = Stopwatch.StartNew(); !task.IsCompleted && watch.Elapsed < TimeSpan.FromSeconds(40); typed++)
+        for (var watch = Stopwatch.StartNew(); typed < 100;)
         {
-            tab.View.Execute(s => s.TypeText(typed % 60 == 59 ? "\n" : "字x"));
-            Desk.Pause(1);
+            var task = MarkText.Revive.Printing.PagePrinter.ExportPdfAsync(Exporting.JobOf(desk.Window, tab, new ExportSettings()), pdf);
+            for (; !task.IsCompleted; typed++)
+            {
+                Check.That(watch.Elapsed < TimeSpan.FromSeconds(60), $"not finished after {typed} keys");
+                tab.View.Execute(s => s.TypeText(typed % 60 == 59 ? "\n" : "字x"));
+                Desk.Pause(1);
+            }
+            task.GetAwaiter().GetResult();
+            Check.That(new FileInfo(pdf).Length > 10_000, "the PDF file is too small");
         }
-        Check.That(task.IsCompleted, "the PDF file is not finished");
-        task.GetAwaiter().GetResult();
-        Check.That(typed > 20, $"only {typed} keys while the file was written");
-        Check.That(new FileInfo(pdf).Length > 10_000, "the PDF file is too small");
     }
 
     [UiTest]
