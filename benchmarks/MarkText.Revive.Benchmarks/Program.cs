@@ -467,6 +467,10 @@ internal static class Program
             Idle();
         }
         Report("session", "start", 100_000, "key to picture", before!);
+        // All keys went into one paragraph, which is long by now. Only a short one can be compared with the start.
+        Report("session", "end", 100_000, "key to picture in the long paragraph", Keys(100), 16);
+        View.Execute(static s => s.Enter());
+        Keys(20);
         Report("session", "end", 100_000, "key to picture", Keys(100), 16);
         Add("session", "end", 100_000, "more memory", Megabytes() - memory, "MB");
         Close(tab);
