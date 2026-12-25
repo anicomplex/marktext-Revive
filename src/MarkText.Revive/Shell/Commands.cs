@@ -124,6 +124,8 @@ internal sealed partial class MainWindow
         Add("window.resetZoom", "menu.window.resetZoom", () => preferences.Set("zoom", 1.0));
         Add("window.toggle-full-screen", "menu.window.fullScreen", ToggleFullScreen, null, () => _isFullScreen);
         Add("window.change-theme", "commands.window.changeTheme", ChooseTheme);
+        Add("window.import-theme", "revive.importTheme", ImportTheme);
+        Add("window.open-theme-folder", "revive.openThemeFolder", () => Start(Services.Themes.Create()));
 
         Add("view.read-only-mode", "readingMode.title", ToggleReading, HasTab, () => ActiveTab?.IsReadOnly == true);
         Add("view.command-palette", "menu.view.commandPalette", () => _palette.OpenCommands());
@@ -204,7 +206,17 @@ internal sealed partial class MainWindow
     private void ChooseZoom() => _palette.Choose([.. new[] { 0.5, 0.625, 0.75, 0.875, 1, 1.125, 1.25, 1.375, 1.5, 1.625, 1.75, 2 }.Select(z => ($"{z * 100:0.#}%", z.ToString(System.Globalization.CultureInfo.InvariantCulture)))],
         Services.Preferences.Number("zoom").ToString(System.Globalization.CultureInfo.InvariantCulture), v => Services.Preferences.Set("zoom", double.Parse(v, System.Globalization.CultureInfo.InvariantCulture)));
 
-    private void ChooseTheme() => _palette.Choose([.. Theme.Light.Concat(Theme.Dark).Select(id => (Services[Theme.Get(id).TranslationKey], id))], Services.Theme.Id, SetTheme);
+    private void ChooseTheme() => _palette.Choose([.. Theme.Light.Concat(Theme.Dark).Select(id => (Services[Theme.Get(id).TranslationKey], id)), .. Services.Themes.All.Select(static t => ($"Typora: {t.Name}", t.Id))], Services.Theme.Id, SetTheme);
+
+    private void ImportTheme()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Title = Services["revive.importTheme"], Filter = "CSS|*.css", Multiselect = true };
+        if (dialog.ShowDialog(this) != true) return;
+        string? last = null;
+        try { foreach (string file in dialog.FileNames) last = Services.Themes.Import(file); }
+        catch (Exception e) when (IsFileError(e)) { Notify(e.Message, isError: true); }
+        if (last is not null) SetTheme(last);
+    }
 
     /// <summary>Chooses a theme. While the system decides, it becomes the one for the current appearance.</summary>
     public void SetTheme(string id)
@@ -215,7 +227,7 @@ internal sealed partial class MainWindow
             preferences.Set("theme", id);
             return;
         }
-        bool isDark = Theme.Get(id).IsDark;
+        bool isDark = Services.ThemeOf(id).IsDark;
         preferences.Set(isDark ? "darkModeTheme" : "lightModeTheme", id);
         if (isDark == Services.Theme.IsDark) return;
         preferences.Set("theme", id);
@@ -288,6 +300,12 @@ internal sealed partial class MainWindow
                 case "*themes":
                     var follow = Ui.MenuItem(Services["preferences.theme.followSystemTheme"], () => Services.Preferences.Toggle("followSystemTheme"), isChecked: Services.Preferences.Is("followSystemTheme"));
                     yield return follow;
+                    var own = Ui.MenuItem(Services["revive.typoraThemes"]);
+                    foreach (var (id2, name) in Services.Themes.All) own.Items.Add(Ui.MenuItem(name, () => SetTheme(id2), isChecked: Services.Theme.Id == id2));
+                    if (own.Items.Count > 0) own.Items.Add(MenuItems(["-"]).First());
+                    own.Items.Add(CommandItem("window.import-theme"));
+                    own.Items.Add(CommandItem("window.open-theme-folder"));
+                    yield return own;
                     foreach (var (key, ids2) in new[] { ("menu.theme.lightThemes", Theme.Light), ("menu.theme.darkThemes", Theme.Dark) })
                     {
                         yield return MenuItems(["-"]).First();

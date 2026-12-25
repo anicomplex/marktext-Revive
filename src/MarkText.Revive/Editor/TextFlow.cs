@@ -555,7 +555,9 @@ internal sealed class TextFlow : IDisposable
                 if (_insertions.Exists(i => i.Display == run.DisplayStart && i.Kind == InsertionKind.Space)) from = ToVisual(run.DisplayStart);
                 if (_insertions.Exists(i => i.Display == run.DisplayEnd && i.Kind == InsertionKind.Space)) to++;
             }
-            var brush = boxed ? palette.Brush("codeBlockBgColor") : background is not null ? palette.CssBrush(background) : run.Style.HasFlag(InlineStyle.Highlight) ? palette.Brush(new Rgba(255, 212, 0, 90))
+            var own = palette.Theme.Style;
+            if (boxed && own?.InlineCodeBack is { A: 0 }) continue;
+            var brush = boxed ? own?.InlineCodeBack is { } back ? palette.Brush(back) : palette.Brush("codeBlockBgColor") : background is not null ? palette.CssBrush(background) : run.Style.HasFlag(InlineStyle.Highlight) ? palette.Brush(own?.MarkBack ?? new Rgba(255, 212, 0, 90))
                 : palette.Brush(run.Style.HasFlag(InlineStyle.Addition) ? new Rgba(46, 160, 67, 50) : new Rgba(248, 81, 73, 40));
             if (brush is null) continue;
             double inset = Style.Size * 0.2;

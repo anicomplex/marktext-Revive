@@ -181,14 +181,15 @@ internal sealed class TableRowLayout : UnitLayout
 
     private readonly List<Cell> _cells = [];
     private readonly Palette _palette;
-    private readonly bool _isHeader;
+    private readonly int _row;
     private readonly bool _isLast;
     public const double PaddingX = 13, PaddingY = 6;
 
-    public TableRowLayout(Palette palette, bool isHeader, bool isLast)
+    /// <param name="row">Number of the row, the header being the first with a zero.</param>
+    public TableRowLayout(Palette palette, int row, bool isLast)
     {
         _palette = palette;
-        _isHeader = isHeader;
+        _row = row;
         _isLast = isLast;
     }
 
@@ -229,6 +230,7 @@ internal sealed class TableRowLayout : UnitLayout
     {
         double line = 1 / _palette.PixelsPerDip * Math.Max(1, Math.Round(_palette.PixelsPerDip));
         var brush = _palette.Brush("tableBorderColor");
+        if (_palette.Theme.Style is { } style && (_row == 0 ? style.TableHeaderBack : _row % 2 == 0 ? style.TableEvenBack : null) is { A: > 0 } back) dc.DrawRectangle(_palette.Brush(back), null, new Rect(0, 0, TableWidth, Height));
         dc.DrawRectangle(brush, null, new Rect(0, 0, TableWidth + line, line));
         if (_isLast) dc.DrawRectangle(brush, null, new Rect(0, Height, TableWidth + line, line));
         double x = 0;

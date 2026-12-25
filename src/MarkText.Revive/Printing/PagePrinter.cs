@@ -10,7 +10,8 @@ using MarkText.Revive.Editor;
 namespace MarkText.Revive.Printing;
 
 /// <summary>Everything a document needs to become pages, taken from the editor at one moment.</summary>
-internal sealed record PrintJob(Rope Text, MarkdownOptions Syntax, EditorSettings Editor, Preferences Preferences, ExportSettings Settings, EditorServices Services, string Title, string? Folder, string Language);
+/// <param name="Theme">Replaces the export theme that the settings name.</param>
+internal sealed record PrintJob(Rope Text, MarkdownOptions Syntax, EditorSettings Editor, Preferences Preferences, ExportSettings Settings, EditorServices Services, string Title, string? Folder, string Language, Theme? Theme = null);
 
 /// <summary>
 /// Lays out documents in pages with the drawing code of the editor. All of it happens on a thread of its own, so the
@@ -37,7 +38,7 @@ internal sealed partial class PagePrinter
         double Margin(double millimetres, double most) => Math.Clamp(millimetres * UnitsPerMillimetre, 0, most * 0.45);
         double left = Margin(settings.PageMarginLeft, _page.Width), top = Margin(settings.PageMarginTop, _page.Height);
         _area = new Rect(left, top, _page.Width - left - Margin(settings.PageMarginRight, _page.Width), _page.Height - top - Margin(settings.PageMarginBottom, _page.Height));
-        _palette = new Palette(Theme.Get("light", ColorsOf(settings.Theme)), job.Preferences, 1, 4, StyleOf(settings));
+        _palette = new Palette(ThemeOf(job), job.Preferences, 1, 4, isPage: true);
         double cell = CellSize * 1.5;
         _top = settings.HeaderType != 0 ? cell + HeaderGap : 0;
         _bottom = settings.FooterType != 0 ? cell + HeaderGap : 0;
@@ -59,18 +60,31 @@ internal sealed partial class PagePrinter
         _ => ":root{--editorColor:#1f2328;--linkColor:#0969da;--listMarkerColor:#1f2328;--blockquoteBorderColor:#d1d9e0;--blockquoteTextColor:#59636e;--tableBorderColor:#d1d9e0;--hrColor:#d1d9e0;--codeBlockBgColor:#f6f8fa;}",
     };
 
-    private static PageStyle StyleOf(ExportSettings settings)
+    private static Theme ThemeOf(PrintJob job)
     {
-        var dark = new Rgba(0x28, 0x28, 0x28);
-        var style = settings.Theme switch
+        var settings = job.Settings;
+        var theme = job.Theme;
+        if (theme is null)
         {
-            "academic" => new PageStyle(Fonts.Family("Georgia, Palatino Linotype, Times New Roman", "Open Sans", isCode: false), 16, 1.3, [1.8, 1.6, 1.4, 1.2, 1.2, 1], dark),
-            "liber" => new PageStyle(Fonts.Family("Source Sans Pro, Segoe UI", "Open Sans", isCode: false), 16, 1.3, [1.8, 1.6, 1.4, 1.2, 1.2, 1], dark, HasLightSmallest: true),
-            _ => new PageStyle(Fonts.Family("Segoe UI", "Open Sans", isCode: false), 16, 1.5, [2, 1.5, 1.25, 1, 0.875, 0.85], new Rgba(0x1f, 0x23, 0x28), HasHeadingLines: true),
-        };
-        if (!settings.FontSettingsOverwrite) return style;
-        if (settings.FontFamily is not ("Default" or "")) style = style with { Font = Fonts.Family(settings.FontFamily, "Open Sans", isCode: false) };
-        return style with { FontSize = Math.Clamp(settings.FontSize, 6, 72), LineHeight = Math.Clamp(settings.LineHeight, 1, 3) };
+            var dark = new Rgba(0x28, 0x28, 0x28);
+            var line = new Edge(1, new Rgba(0x1f, 0x23, 0x28).WithAlpha(0.1));
+            HeadingStyle[] serious = [.. new[] { 1.8, 1.6, 1.4, 1.2, 1.2, 1 }.Select((size, i) => new HeadingStyle(size, 1.3, i == 5 && settings.Theme == "liber" ? 400 : 600, dark))];
+            var style = settings.Theme switch
+            {
+                "academic" => new ThemeStyle { Font = "Georgia, Palatino Linotype, Times New Roman", LineHeight = 1.3, Headings = serious },
+                "liber" => new ThemeStyle { Font = "Source Sans Pro, Segoe UI", LineHeight = 1.3, Headings = serious },
+                _ => new ThemeStyle { Font = "Segoe UI", LineHeight = 1.5, Headings = [.. new[] { 2, 1.5, 1.25, 1, 0.875, 0.85 }.Select((size, i) => new HeadingStyle(size, 1.3, 600, new Rgba(0x1f, 0x23, 0x28), Bottom: i < 2 ? line : default))] },
+            };
+            theme = Theme.Get("light", ColorsOf(settings.Theme)).With(style with { IsFixed = true, FontSize = 16, CodeSize = 13.6, CodeBorder = line });
+        }
+        if (!settings.FontSettingsOverwrite) return theme;
+        double size = Math.Clamp(settings.FontSize, 6, 72);
+        var own = theme.Style ?? new ThemeStyle();
+        return theme.With(own with
+        {
+            IsFixed = true, FontSize = size, CodeSize = (own.CodeSize ?? 13.6) / (own.FontSize ?? 16) * size, LineHeight = Math.Clamp(settings.LineHeight, 1, 3),
+            Font = settings.FontFamily is not ("Default" or "") ? settings.FontFamily : own.Font ?? job.Preferences.String("editorFontFamily"),
+        });
     }
 
     // ---- Text --------------------------------------------------------------------------------------------------
@@ -130,6 +144,7 @@ internal sealed partial class PagePrinter
         using (var dc = drawing.Open())
         {
             var settings = _job.Settings;
+            if (_palette.Theme.Background != new Rgba(255, 255, 255)) dc.DrawRectangle(_palette.Brush("editorBgColor"), null, new Rect(_page));
             if (settings.HeaderType != 0) DrawCells(dc, settings.HeaderType, settings.HeaderTextLeft, settings.HeaderTextCenter, settings.HeaderTextRight, _area.Top, isHeader: true);
             if (settings.FooterType != 0) DrawCells(dc, settings.FooterType, settings.FooterTextLeft, settings.FooterTextCenter, settings.FooterTextRight, _area.Bottom - CellSize * 1.5, isHeader: false);
             dc.PushTransform(new TranslateTransform(_area.Left, _area.Top + _top));
@@ -148,7 +163,7 @@ internal sealed partial class PagePrinter
         // The two serious themes draw a line even when nobody asked for one.
         if (!(_job.Settings.HeaderFooterCustomize ? _job.Settings.HeaderFooterStyled : _job.Settings.Theme != "default")) return;
         double at = isHeader ? y + CellSize * 1.5 + 2 : y - 2;
-        dc.DrawRectangle(_palette.Brush(new Rgba(0x1c, 0x1c, 0x1c)), null, new Rect(_area.Left, at, _area.Width, 0.8));
+        dc.DrawRectangle(_job.Theme is null ? _palette.Brush(new Rgba(0x1c, 0x1c, 0x1c)) : _palette.Brush("editorColor"), null, new Rect(_area.Left, at, _area.Width, 0.8));
 
         void Cell(string text, TextAlignment alignment)
         {

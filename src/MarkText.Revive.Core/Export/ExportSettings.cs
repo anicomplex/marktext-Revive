@@ -5,6 +5,9 @@ namespace MarkText.Revive.Core.Export;
 /// <summary>Choices of the export dialog. They are kept for the next time, under the names the original uses.</summary>
 public sealed record ExportSettings
 {
+    /// <summary>Name of the theme that stands for the one the editor has.</summary>
+    public const string EditorTheme = "editor";
+
     public string HtmlTitle { get; set; } = "";
     public string PageSize { get; set; } = "A4";
     public double PageSizeWidth { get; set; } = 210;

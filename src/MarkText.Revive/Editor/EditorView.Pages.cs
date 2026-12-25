@@ -93,8 +93,6 @@ internal sealed partial class EditorView
         dc.PushTransform(new TranslateTransform(0, part.Y - part.From));
         DrawBack(dc, part.Unit);
         DrawFront(dc, part.Unit);
-        if (Palette.Page?.HasHeadingLines == true && part.Unit.Unit is { Kind: UnitKind.Text, Leaf: { Kind: BlockKind.Heading, Level: < 3 } })
-            dc.DrawRectangle(Palette.Brush("editorColor10"), null, new Rect(IndentOf(part.Unit.Unit).Left, part.Unit.Layout.Height + 2, WidthOf(part.Unit.Unit), 1));
         dc.Pop();
         if (isCut) dc.Pop();
     }

@@ -57,6 +57,7 @@ internal static partial class ExportDialog
 
         form.Title(T("style.label"));
         var own = isPdf ? [] : OwnThemes(services).ToArray();
+        own = [(services["revive.editorTheme"], ExportSettings.EditorTheme), .. services.Themes.All.Select(static t => ($"Typora: {t.Name}", t.Id)), .. own];
         string chosen = settings.Theme is "default" or "academic" or "liber" || Array.Exists(own, t => t.File == settings.Theme) ? settings.Theme : "default";
         form.Row(T("theme.theme"), form.Choice([(T("options.themes.default"), "default"), (T("options.themes.academic"), "academic"), (T("options.themes.liber"), "liber"), .. own], chosen, v => settings.Theme = v));
         settings.Theme = chosen;

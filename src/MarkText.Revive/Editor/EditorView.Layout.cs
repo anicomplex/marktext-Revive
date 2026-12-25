@@ -19,7 +19,7 @@ internal sealed partial class EditorView
         for (int i = unit.Containers.Length - 1; i >= 0; i--)
         {
             var container = unit.Containers[i];
-            if (container is { Kind: BlockKind.ListItem, Task: TaskState.Checked } && Palette.Page is null) return new TextRole(TextRoleKind.Done);
+            if (container is { Kind: BlockKind.ListItem, Task: TaskState.Checked } && !Palette.IsPage) return new TextRole(TextRoleKind.Done);
             if (container.Kind == BlockKind.BlockQuote) return new TextRole(TextRoleKind.Quote);
         }
         return new TextRole(TextRoleKind.Body);
@@ -74,6 +74,11 @@ internal sealed partial class EditorView
                 double height = Palette.TypographyOf.LineHeight;
                 return new DrawnLayout(height, unit.Start, dc =>
                 {
+                    if (Palette.Theme.Style?.RuleHeight is { } thickness)
+                    {
+                        dc.DrawRectangle(Palette.Brush("hrColor"), null, new Rect(0, Snap(height / 2), width, Math.Max(1, Snap(thickness * Palette.Unit))));
+                        return;
+                    }
                     var pen = new Pen(Palette.Brush("hrColor"), 2 * Palette.Unit) { DashStyle = new DashStyle([3, 2], 0), DashCap = PenLineCap.Flat };
                     dc.DrawLine(pen, new Point(0, Snap(height / 2)), new Point(width, Snap(height / 2)));
                 }) { Version = _version, Width = width, BuiltStart = unit.Start, Role = role, ForCaretInside = false };
@@ -109,9 +114,22 @@ internal sealed partial class EditorView
                 projection = Session.Project(reference, text, a < 0 ? -1 : text.FromSource(a), b < 0 ? -1 : text.FromSource(b));
                 break;
         }
-        var flow = new TextFlow(Palette, projection, role, width - padding.X, new FlowOptions
+        double right = 0;
+        var alignment = ColumnAlignment.None;
+        if (role.Kind == TextRoleKind.Heading && Palette.HeadingOf(role.Level) is { } look)
         {
-            Wrap = true, Objects = ObjectsOf(reference.Block), Composition = composition,
+            alignment = look.Alignment;
+            if (unit.IsFirstOfLeaf && unit.IsLastOfLeaf)
+            {
+                bool hasBack = look.Back.A > 0;
+                right = hasBack ? HeadingPadding : 0;
+                padding = new Point(Math.Max(right, look.Left.IsVisible ? look.Left.Width * Palette.Unit + HeadingPadding : 0), hasBack ? Snap(2 * Palette.Unit) : 0);
+                bottom = look.Bottom.IsVisible ? Snap(look.Bottom.Width * Palette.Unit + (hasBack ? 0 : 5 * Palette.Unit)) : padding.Y;
+            }
+        }
+        var flow = new TextFlow(Palette, projection, role, width - padding.X - right, new FlowOptions
+        {
+            Wrap = true, Alignment = alignment, Objects = ObjectsOf(reference.Block), Composition = composition,
             CompositionDisplay = composition is null ? 0 : projection.ToDisplay(text.FromSource(a)),
         }, (replaced as TextUnitLayout)?.Flow);
         return new TextUnitLayout(flow, text, padding, bottom)
@@ -119,6 +137,23 @@ internal sealed partial class EditorView
             Version = _version, Width = width, BuiltStart = unit.Start, LinksVersion = Session.Markdown.LinksVersion, Role = role, Composition = composition,
             ForActiveLeaf = unit.Kind == UnitKind.Fence ? isActive : null, ForCaretInside = unit.Kind == UnitKind.Rule ? true : null,
         };
+    }
+
+    private double HeadingPadding => Snap(10 * Palette.Unit);
+
+    /// <summary>Lines and boxes that a theme puts around a heading.</summary>
+    private void DrawHeading(DrawingContext dc, HeadingStyle look, TextUnitLayout layout, double width)
+    {
+        double u = Palette.Unit, left = 0, to = width;
+        if (look.IsShrunk)
+        {
+            left = layout.Flow.Lines.Min(static l => l.X);
+            to = Math.Min(width, layout.Flow.Lines.Max(static l => l.X + l.Text.Width) + layout.Origin.X + (look.Back.A > 0 ? HeadingPadding : 0));
+        }
+        if (look.Back.A > 0) dc.DrawRoundedRectangle(Palette.Brush(look.Back), null, new Rect(left, 0, Math.Max(0, to - left), layout.Height), 3 * u, 3 * u);
+        if (look.Left.IsVisible) dc.DrawRectangle(Palette.Brush(look.Left.Color), null, new Rect(left, 0, Math.Max(1, Snap(look.Left.Width * u)), layout.Height));
+        double line = Math.Max(1, Snap(look.Bottom.Width * u));
+        if (look.Bottom.IsVisible) dc.DrawRectangle(Palette.Brush(look.Bottom.Color), null, new Rect(left, layout.Height - line, Math.Max(0, to - left), line));
     }
 
     // ---- Code --------------------------------------------------------------------------------------------------
@@ -181,7 +216,7 @@ internal sealed partial class EditorView
         var text = reference.TextIn(Session.Text);
         var start = StartStateOf(state, unit, reference.Origin);
         var projection = state.Highlighter is null ? Projection.Plain(text.Text) : Highlight(state.Highlighter, text.Text, start);
-        double left = CodePadding + (Palette.LineNumbers ? LineNumberWidth - CodePadding / 2 : 0), top = unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.Page is not null) ? CodePadding : 0;
+        double left = CodePadding + (Palette.LineNumbers ? LineNumberWidth - CodePadding / 2 : 0), top = unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.IsPage) ? CodePadding : 0;
         double inner = Math.Max(20, width - left - CodePadding);
         var flow = new TextFlow(Palette, projection, role, inner, new FlowOptions
         {
@@ -333,7 +368,7 @@ internal sealed partial class EditorView
     {
         var unit = reference.Unit;
         var columns = ColumnsOf(state, unit.Leaf, reference.Origin, width);
-        var row = new TableRowLayout(Palette, unit.LineFrom == 0, unit.IsLastOfLeaf)
+        var row = new TableRowLayout(Palette, unit.LineFrom, unit.IsLastOfLeaf)
         {
             Columns = columns, Alignments = unit.Leaf.Alignments!, Version = _version, Width = width, BuiltStart = unit.Start, LinksVersion = Session.Markdown.LinksVersion, Role = role, Composition = composition,
         };
@@ -394,7 +429,14 @@ internal sealed partial class EditorView
             {
                 case BlockKind.BlockQuote:
                     var brush = AlertOf(container, placed.Origin) is { } alert ? Palette.Brush(Palette.Theme.Alert(alert.Type)) : Palette.Brush("blockquoteBorderColor");
-                    dc.DrawRectangle(brush, null, new Rect(Snap(x + 14 * u), top, Snap(Math.Max(2, 2.5 * u)), height - top));
+                    if (Palette.Theme.Style?.QuoteBack is { A: > 0 } back)
+                    {
+                        // The space above the first line and below the last one belongs to the quote as well.
+                        bool ends = placed.Index + 1 >= LayoutOf(placed.Block).Units.Length || !LayoutOf(placed.Block).Units[placed.Index + 1].Containers.Contains(container);
+                        double from = top == 0 ? -6 * u : top;
+                        dc.DrawRectangle(Palette.Brush(back), null, new Rect(Snap(x + 14 * u), from, Math.Max(0, ColumnWidth - Snap(x + 14 * u)), height - from + (ends ? 6 * u : 0)));
+                    }
+                    dc.DrawRectangle(brush, null, new Rect(Snap(x + 14 * u), top, Palette.Theme.Style?.QuoteBar is { } bar ? Snap(bar * u) : Snap(Math.Max(2, 2.5 * u)), height - top));
                     x += 30 * u;
                     break;
                 case BlockKind.List:
@@ -409,14 +451,16 @@ internal sealed partial class EditorView
         x = IndentOf(unit).Left;
         if (unit.Kind is UnitKind.Code or UnitKind.Fence)
         {
-            bool first = unit.Kind == UnitKind.Fence || unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.Page is not null), last = unit.Kind == UnitKind.Code && unit.IsLastOfLeaf;
+            bool first = unit.Kind == UnitKind.Fence || unit.IsFirstOfLeaf && (!unit.Leaf.HasFenceLine || Palette.IsPage), last = unit.Kind == UnitKind.Code && unit.IsLastOfLeaf;
             var box = new Rect(x, 0, placed.Layout.Width, height);
             dc.PushClip(new RectangleGeometry(box));
-            dc.DrawRoundedRectangle(Palette.Brush("codeBlockBgColor"), Palette.Pen("editorColor10", 1),
+            var border = Palette.Theme.Style is not { } style ? Palette.Pen("editorColor10", 1) : style.CodeBorder.IsVisible ? new Pen(Palette.Brush(style.CodeBorder.Color), 1) : null;
+            dc.DrawRoundedRectangle(Palette.Brush("codeBlockBgColor"), border,
                 new Rect(box.X + 0.5, first ? 0.5 : -20, box.Width - 1, height + (first ? -0.5 : 20) + (last ? -0.5 : 20)), 3, 3);
             dc.Pop();
         }
         dc.PushTransform(new TranslateTransform(x, 0));
+        if (unit is { Kind: UnitKind.Text, IsFirstOfLeaf: true, IsLastOfLeaf: true, Leaf.Kind: BlockKind.Heading } && placed.Layout is TextUnitLayout heading && Palette.HeadingOf(unit.Leaf.Level) is { } look) DrawHeading(dc, look, heading, WidthOf(unit));
         placed.Layout.DrawBack(dc);
         dc.Pop();
     }
@@ -481,7 +525,7 @@ internal sealed partial class EditorView
     private Block? _hoveredHeading;
 
     private bool IsFoldable(Placed placed) =>
-        placed.Unit is { Kind: UnitKind.Text, Leaf.Kind: BlockKind.Heading, IsFirstOfLeaf: true } && Palette.Page is null && EditorSession.CanFold(placed.Unit.Leaf);
+        placed.Unit is { Kind: UnitKind.Text, Leaf.Kind: BlockKind.Heading, IsFirstOfLeaf: true } && !Palette.IsPage && EditorSession.CanFold(placed.Unit.Leaf);
 
     /// <summary>Whether the mark for folding shows next to a heading, and in which state.</summary>
     private bool? FoldMarkOf(Placed placed)

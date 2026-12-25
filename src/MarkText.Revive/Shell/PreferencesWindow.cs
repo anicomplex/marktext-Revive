@@ -191,6 +191,7 @@ internal sealed class PreferencesWindow : Window
         light = form.Row(T("theme.lightModeTheme"), Themes("lightModeTheme", [.. Theme.Light, .. Theme.Dark]));
         dark = form.Row(T("theme.darkModeTheme"), Themes("darkModeTheme", [.. Theme.Dark, .. Theme.Light]));
         Update();
+        form.Row(_services["revive.typoraThemes"], Ui.Button(_services["revive.openThemeFolder"], () => System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(_services.Themes.Create()) { UseShellExecute = true })?.Dispose()), _services["revive.typoraThemesNote"]);
         var css = new TextBox { Width = 320, Height = 88, AcceptsReturn = true, AcceptsTab = true, VerticalContentAlignment = VerticalAlignment.Top, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FontFamily = Editor.Fonts.Family(P.String("codeFontFamily"), "DejaVu Sans Mono", isCode: true), FontSize = 12, Text = P.String("customCss") };
         css.LostKeyboardFocus += (_, _) => P.Set("customCss", css.Text);
         form.Row(T("theme.customCss"), css, _services["revive.customCssNote"]);
@@ -210,7 +211,7 @@ internal sealed class PreferencesWindow : Window
         Number(form, "codeFontSize", "editor.codeBlock.fontSize", 12, 28);
         form.Row(T("editor.textEditor.maxWidth"), form.Text(P.String("editorLineWidth"), value => P.Set("editorLineWidth", value.Trim()), 110, static text => System.Text.RegularExpressions.Regex.IsMatch(text.Trim(), @"^(?:$|[0-9]+(?:\.[0-9]+)?(?:ch|px|%)$)")), T("editor.textEditor.maxWidthNotes"));
 
-        ComboBox Themes(string key, string[] ids) => form.Choice([.. ids.Select(id => (_services[Theme.Get(id).TranslationKey], id))], P.String(key), value => P.Set(key, value));
+        ComboBox Themes(string key, string[] ids) => form.Choice([.. ids.Select(id => (_services[Theme.Get(id).TranslationKey], id)), .. _services.Themes.All.Select(static t => ($"Typora: {t.Name}", t.Id))], P.String(key), value => P.Set(key, value));
 
         void Update()
         {

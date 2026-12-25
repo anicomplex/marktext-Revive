@@ -62,10 +62,11 @@ internal static class Exporting
         var (text, syntax, diagrams) = (session.Text, session.Markdown.Options, services.Editor.Diagrams);
         // What a server drew can only be asked for here, everything else is drawn while the file is written.
         var answers = session.Markdown.Blocks.SelectMany(static b => b.Children).Any(static b => b.Kind == BlockKind.CodeBlock) ? CollectAnswers(session, diagrams) : [];
-        var colors = new DiagramColors("#ffffff", "#1f2328", "Open Sans", services.Preferences.String("mermaidLightTheme"), Svg.MeasureHand, services.Preferences.String("sequenceTheme") == "simple");
+        var theme = ThemeOf(services, settings);
+        var colors = new DiagramColors(theme?.Background.Hex6 ?? "#ffffff", theme?["editorColor"].Hex6 ?? "#1f2328", "Open Sans", services.Preferences.String(theme?.IsDark == true ? "mermaidDarkTheme" : "mermaidLightTheme"), Svg.MeasureHand, services.Preferences.String("sequenceTheme") == "simple");
         var options = new HtmlExportOptions
         {
-            Settings = settings, Syntax = syntax, Title = TitleOf(tab), DocumentFolder = tab.Folder, OutputFolder = Path.GetDirectoryName(path), ThemeCss = themeCss, CodeFont = services.Preferences.String("codeFontFamily"),
+            Settings = settings, Syntax = syntax, Title = TitleOf(tab), DocumentFolder = tab.Folder, OutputFolder = Path.GetDirectoryName(path), ThemeCss = themeCss ?? CssOf(services, settings), CodeFont = services.Preferences.String("codeFontFamily"),
             SoftBreakAsSpace = services.Preferences.Is("softNewlineAsSpace"), Direction = services.Preferences.String("textDirection"),
             Diagram = (language, code) =>
             {
@@ -76,6 +77,20 @@ internal static class Exporting
             },
         };
         return Task.Run(() => TextFile.WriteAtomic(path, Encoding.UTF8.GetBytes(HtmlExport.Build(text, BlockParser.ParseAll(text, syntax), options))));
+    }
+
+    /// <summary>The theme for an export, or null for those that only exports have.</summary>
+    private static Theme? ThemeOf(AppServices services, ExportSettings settings) =>
+        settings.Theme == ExportSettings.EditorTheme ? services.Theme : settings.Theme.StartsWith(Theme.TyporaPrefix, StringComparison.Ordinal) && services.Themes.FileOf(settings.Theme) is not null ? services.ThemeOf(settings.Theme, isPaper: true) : null;
+
+    private static string? CssOf(AppServices services, ExportSettings settings)
+    {
+        if (ThemeOf(services, settings) is not { } theme) return null;
+        if (settings.Theme != ExportSettings.EditorTheme) return theme.ToCss();
+        // What the user has set for the editor goes before what the theme says.
+        var preferences = services.Preferences;
+        bool Uses(string key) => theme.Style is null || preferences.IsChanged(key);
+        return theme.ToCss(Uses("editorFontFamily") ? preferences.String("editorFontFamily") : null, Uses("fontSize") ? preferences.Number("fontSize") : null, Uses("lineHeight") ? preferences.Number("lineHeight") : null);
     }
 
     private static Dictionary<string, string> CollectAnswers(EditorSession session, DiagramStore diagrams)
@@ -101,7 +116,7 @@ internal static class Exporting
     {
         var services = window.Services;
         var session = tab.Session!;
-        return new PrintJob(session.Text, session.Markdown.Options, session.Settings, services.Preferences.Copy(), settings, services.Editor, TitleOf(tab), tab.Folder, services.Texts.Language);
+        return new PrintJob(session.Text, session.Markdown.Options, session.Settings, services.Preferences.Copy(), settings, services.Editor, TitleOf(tab), tab.Folder, services.Texts.Language, ThemeOf(services, settings));
     }
 
     public static async void Pdf(MainWindow window, DocumentTab tab, ExportSettings settings)
@@ -134,6 +149,8 @@ internal static class Exporting
         var settings = ExportSettings.Load(ExportDialog.SettingsPath(window.Services));
         var dialog = new PrintDialog();
         if (dialog.ShowDialog() != true) return;
+        // A dark theme would cost more ink than anybody wants to pay for.
+        if (ThemeOf(window.Services, settings) is not { IsDark: false }) settings.Theme = settings.Theme is "academic" or "liber" ? settings.Theme : "default";
         // Paper and orientation come from the printer, the margins from the last export.
         settings.PageSize = "custom";
         settings.IsLandscape = false;

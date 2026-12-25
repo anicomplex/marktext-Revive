@@ -50,7 +50,12 @@
       "smartPunctuation": "Smart punctuation",
       "smartPunctuationNote": "While typing, straight quotes become “curly” ones, -- a dash and ... an ellipsis. Ctrl+Z brings back what was typed. Code, formulas and links stay as they are.",
       "contents": "Table of Contents",
-      "noHeadings": "There are no headings yet"
+      "noHeadings": "There are no headings yet",
+      "typoraThemes": "Typora Themes",
+      "typoraThemesNote": "Themes made for Typora work here: put the .css file, and the folder that belongs to it, into the theme folder. Those of an installed Typora show up by themselves.",
+      "importTheme": "Import Typora Theme…",
+      "openThemeFolder": "Open Theme Folder",
+      "editorTheme": "As in the editor"
     }
   },
   "zh-CN": {
@@ -104,7 +109,12 @@
       "smartPunctuation": "智能标点",
       "smartPunctuationNote": "输入时把直引号变成弯引号“”，-- 变成破折号，... 变成省略号。按 Ctrl+Z 可以恢复成原来输入的字符。代码、公式和链接不受影响。",
       "contents": "目录",
-      "noHeadings": "还没有标题"
+      "noHeadings": "还没有标题",
+      "typoraThemes": "Typora 主题",
+      "typoraThemesNote": "可以直接使用为 Typora 制作的主题：把 .css 文件和它附带的文件夹放进主题文件夹即可。如果电脑上装有 Typora，它的主题会自动出现在列表里。",
+      "importTheme": "导入 Typora 主题…",
+      "openThemeFolder": "打开主题文件夹",
+      "editorTheme": "与编辑器一致"
     }
   }
 }

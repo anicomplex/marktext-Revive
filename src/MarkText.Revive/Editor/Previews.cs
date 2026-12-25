@@ -157,7 +157,7 @@ internal sealed partial class EditorView
             case DiagramState.Failed:
                 return Message($"< {Services.Text("Invalid Diagram Code")} >\n{diagram.Error}", diagram, isError: true);
             case DiagramState.NeedsConsent:
-                return Message(Palette.Page is not null ? source : $"{Services.Text("revive.loadPlantUml")}\n{Services.Diagrams.PlantUmlServer}\n\n{source}", diagram);
+                return Message(Palette.IsPage ? source : $"{Services.Text("revive.loadPlantUml")}\n{Services.Diagrams.PlantUmlServer}\n\n{source}", diagram);
             case DiagramState.Loading when state.Diagram is null:
                 return Message(Services.Text("Loading..."), diagram);
         }
@@ -190,7 +190,7 @@ internal sealed partial class EditorView
         {
             MaxTextWidth = width, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis,
         };
-        if (Palette.Page is null) dc.DrawText(text, new Point(0, (height - text.Height) / 2));
+        if (!Palette.IsPage) dc.DrawText(text, new Point(0, (height - text.Height) / 2));
     }
 
     /// <summary>A click on a preview that does not lead into its source.</summary>

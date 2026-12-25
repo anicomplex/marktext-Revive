@@ -48,9 +48,6 @@ internal sealed class RunProperties(TextStyle style, Typeface typeface, double s
     public double Scale { get; } = pixelsPerDip;
 }
 
-/// <summary>Fonts and sizes of an export theme, as its style sheet has them.</summary>
-internal sealed record PageStyle(FontFamily Font, double FontSize, double LineHeight, double[] HeadingSizes, Rgba Heading, bool HasHeadingLines = false, bool HasLightSmallest = false);
-
 /// <summary>
 /// Fonts, colors and measures for one combination of theme, preferences and screen resolution. All of it is frozen and
 /// cached, so drawing allocates next to nothing. A change of any input creates a new palette.
@@ -62,17 +59,22 @@ internal sealed class Palette
     private readonly Dictionary<Rgba, SolidColorBrush> _brushes = [];
     private readonly Dictionary<string, Rgba?> _htmlColors = [];
 
-    public Palette(Theme theme, Preferences preferences, double zoom, double pixelsPerDip, PageStyle? page = null)
+    /// <param name="isPage">Whether this is for paper or a picture and not for the screen.</param>
+    public Palette(Theme theme, Preferences preferences, double zoom, double pixelsPerDip, bool isPage = false)
     {
-        Page = page;
+        IsPage = isPage;
         Theme = theme;
         PixelsPerDip = pixelsPerDip;
         Zoom = zoom;
-        FontSize = Math.Clamp(preferences.Number("fontSize"), 8, 72) * zoom;
-        LineHeight = Math.Clamp(preferences.Number("lineHeight"), 1, 3);
-        CodeSize = Math.Clamp(preferences.Number("codeFontSize"), 8, 72) * zoom;
-        BodyFont = Fonts.Family(preferences.String("editorFontFamily"), "Open Sans", isCode: false);
-        CodeFont = Fonts.Family(preferences.String("codeFontFamily"), "DejaVu Sans Mono", isCode: true);
+        // What the user has set goes before what the theme says, and that before the defaults.
+        var style = theme.Style;
+        double Number(string key, double? own, double least, double most) => Math.Clamp(own is { } value && (style!.IsFixed || !preferences.IsChanged(key)) ? value : preferences.Number(key), least, most);
+        string Name(string key, string? own) => own is not null && (style!.IsFixed || !preferences.IsChanged(key)) ? own : preferences.String(key);
+        FontSize = Number("fontSize", style?.FontSize, 6, 72) * zoom;
+        LineHeight = Number("lineHeight", style?.LineHeight, 1, 3);
+        CodeSize = Number("codeFontSize", style?.CodeSize, 6, 72) * zoom;
+        BodyFont = Fonts.Family(Name("editorFontFamily", style?.Font), "Open Sans", isCode: false, style?.Fonts);
+        CodeFont = Fonts.Family(Name("codeFontFamily", style?.CodeFont), "DejaVu Sans Mono", isCode: true, style?.Fonts);
         TabSize = Math.Clamp(preferences.Int("tabSize"), 1, 8);
         // Below 150 % hinted glyphs on whole pixels are much clearer, above it the exact outlines are.
         Formatting = pixelsPerDip * zoom < 1.5 ? TextFormattingMode.Display : TextFormattingMode.Ideal;
@@ -84,16 +86,11 @@ internal sealed class Palette
         MermaidTheme = preferences.String(theme.IsDark ? "mermaidDarkTheme" : "mermaidLightTheme");
         HasSimpleSequences = preferences.String("sequenceTheme") == "simple";
         Direction = preferences.String("textDirection") == "rtl" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
-        if (page is not null)
-        {
-            (FontSize, LineHeight, CodeSize, BodyFont) = (page.FontSize, page.LineHeight, page.FontSize * 0.85, page.Font);
-            (Formatting, WrapCode, SmoothScrolling, ColumnWidth) = (TextFormattingMode.Ideal, true, false, 100_000);
-        }
+        if (isPage) (Formatting, WrapCode, SmoothScrolling, ColumnWidth) = (TextFormattingMode.Ideal, true, false, 100_000);
         TypographyOf = Style(new TextRole(TextRoleKind.Body));
     }
 
-    /// <summary>Look of a printed page, which replaces fonts and sizes of the screen.</summary>
-    public PageStyle? Page { get; }
+    public bool IsPage { get; }
 
     public Theme Theme { get; }
     public double PixelsPerDip { get; }
@@ -147,6 +144,9 @@ internal sealed class Palette
         return pen;
     }
 
+    /// <summary>The look of a level when the theme has its own.</summary>
+    public HeadingStyle? HeadingOf(int level) => Theme.Style?.Headings is { } own ? own[Math.Clamp(level, 1, 6) - 1] : null;
+
     private static readonly double[] s_headingSizes = [1.875, 1.5, 1.375, 1.25, 1.125, 1];
 
     public TextStyle Style(TextRole role)
@@ -154,11 +154,11 @@ internal sealed class Palette
         if (_styles.TryGetValue(role, out var style)) return style;
         var (family, size, weight, line, color) = role.Kind switch
         {
-            TextRoleKind.Heading when Page is not null => (BodyFont, FontSize * Page.HeadingSizes[role.Level - 1], role.Level == 6 && Page.HasLightSmallest ? FontWeights.Normal : FontWeights.SemiBold, Math.Min(LineHeight, 1.3), Page.Heading),
+            TextRoleKind.Heading when HeadingOf(role.Level) is { } own => (own.Font is null ? BodyFont : Fonts.Family(own.Font, "Open Sans", isCode: false, Theme.Style!.Fonts), FontSize * own.Size, FontWeight.FromOpenTypeWeight(own.Weight), own.LineHeight, own.Color),
             TextRoleKind.Heading => (BodyFont, FontSize * s_headingSizes[role.Level - 1], FontWeights.Bold, 1.4, Theme.Heading(role.Level)),
             TextRoleKind.Quote => (BodyFont, FontSize, FontWeights.Normal, LineHeight, Theme["blockquoteTextColor"]),
-            TextRoleKind.TableHeader => (BodyFont, FontSize, FontWeights.Bold, LineHeight, Theme["editorColor"]),
-            TextRoleKind.Code => (CodeFont, CodeSize, FontWeights.Normal, 1.6, Theme.CodeText),
+            TextRoleKind.TableHeader => (BodyFont, FontSize, FontWeights.Bold, LineHeight, Theme.Style?.TableHeaderText ?? Theme["editorColor"]),
+            TextRoleKind.Code => (CodeFont, CodeSize, FontWeights.Normal, Theme.Style?.CodeLineHeight ?? 1.6, Theme.CodeText),
             TextRoleKind.Source => (CodeFont, CodeSize, FontWeights.Normal, 1.6, Theme["editorColor"]),
             TextRoleKind.Label => (CodeFont, CodeSize * 0.88, FontWeights.SemiBold, 1.4, Theme["editorColor50"]),
             TextRoleKind.Definition or TextRoleKind.Dimmed => (BodyFont, FontSize, FontWeights.Normal, LineHeight, Theme["editorColor50"]),
@@ -167,7 +167,7 @@ internal sealed class Palette
         };
         style = new TextStyle
         {
-            Role = role, Typeface = new Typeface(family, FontStyles.Normal, weight, FontStretches.Normal), Size = size,
+            Role = role, Typeface = new Typeface(family, role.Kind == TextRoleKind.Heading && HeadingOf(role.Level)?.IsItalic == true ? FontStyles.Italic : FontStyles.Normal, weight, FontStretches.Normal), Size = size,
             LineHeight = Math.Round(size * line * PixelsPerDip) / PixelsPerDip, Foreground = Brush(color),
         };
         style.Measure();
@@ -208,14 +208,15 @@ internal sealed class Palette
         {
             family = CodeFont;
             size *= 0.85;
-            if (inline.HasFlag(InlineStyle.Code) && role.Kind is not TextRoleKind.Heading) brush = Brush("editorColor80");
+            if (inline.HasFlag(InlineStyle.Code) && role.Kind is not TextRoleKind.Heading) brush = Theme.Style?.InlineCodeText is { } own ? Brush(own) : Brush("editorColor80");
         }
         if (inline.HasFlag(InlineStyle.Definition)) brush = Brush("editorColor50");
         if (inline.HasFlag(InlineStyle.Link))
         {
             brush = Brush("linkColor");
         }
-        if (inline.HasFlag(InlineStyle.Underline)) decorations.Add(Line(TextDecorationLocation.Underline, brush));
+        if (inline.HasFlag(InlineStyle.Highlight) && Theme.Style?.MarkText is { } marked) brush = Brush(marked);
+        if (inline.HasFlag(InlineStyle.Underline) || inline.HasFlag(InlineStyle.Link) && Theme.Style?.HasUnderlinedLinks == true) decorations.Add(Line(TextDecorationLocation.Underline, brush));
         if (inline.HasFlag(InlineStyle.Addition)) brush = Brush(new Rgba(0x1a, 0x7f, 0x37));
         if (inline.HasFlag(InlineStyle.Deletion)) brush = Brush("deleteColor");
         if ((inline & (InlineStyle.Strike | InlineStyle.Deletion)) != 0) decorations.Add(Line(TextDecorationLocation.Strikethrough, brush));
@@ -326,13 +327,36 @@ internal static class Fonts
         _ => ["Microsoft YaHei UI", "Microsoft JhengHei UI", "Yu Gothic UI", "Malgun Gothic"],
     };
 
-    public static FontFamily Family(string css, string fallback, bool isCode)
+    /// <summary>Where the fonts that come with a theme are, under the names that its style sheet has for them.</summary>
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string?> s_files = new();
+
+    private static string? Address(FontFace face) => s_files.GetOrAdd(face.File, static file =>
     {
-        var names = css.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(static n => n.Trim('"', '\'')).ToList();
+        try
+        {
+            // The list of names has commas between them, so one in a path is written twice.
+            return System.Windows.Media.Fonts.GetFontFamilies(new Uri(file)).FirstOrDefault() is { } family && family.Source.Contains('#', StringComparison.Ordinal)
+                ? new Uri(file).AbsoluteUri.Replace(",", ",,", StringComparison.Ordinal) + family.Source[family.Source.LastIndexOf('#')..] : null;
+        }
+        catch (Exception e) when (e is ArgumentException or IOException or UnauthorizedAccessException or FileFormatException or UriFormatException) { return null; }
+    });
+
+    /// <summary>What a browser on Windows takes for names that are common in style sheets and that no font here has.</summary>
+    private static string[] Installed(string name) => name.ToLowerInvariant() switch
+    {
+        "helvetica" or "helvetica neue" => [name, "Arial"], "times" => ["Times New Roman"], "courier" => ["Courier New"], "monaco" or "menlo" or "monospace" => [name, "Consolas"],
+        "serif" => ["Georgia", "Times New Roman"], "sans-serif" => ["Segoe UI"], "system-ui" or "ui-sans-serif" or "-apple-system" or "blinkmacsystemfont" => ["Segoe UI Variable Text", "Segoe UI"],
+        _ => [name],
+    };
+
+    public static FontFamily Family(string css, string fallback, bool isCode, IReadOnlyList<FontFace>? brought = null)
+    {
+        // Fonts for emoji have digits as well, made for something else than text. They come last.
+        var names = css.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(static n => n.Trim('"', '\'')).Where(static n => !n.Contains("emoji", StringComparison.OrdinalIgnoreCase)).SelectMany(Installed).ToList();
         if (!names.Contains(fallback, StringComparer.OrdinalIgnoreCase)) names.Add(fallback);
         names.AddRange(isCode ? ["Cascadia Mono", "Consolas"] : ["Segoe UI"]);
         names.AddRange(EastAsian);
         names.AddRange(["Segoe UI Emoji", "Segoe UI Symbol"]);
-        return new FontFamily(s_folder, string.Join(", ", names.Select(static n => s_bundled.Contains(n) ? "./#" + n : n)));
+        return new FontFamily(s_folder, string.Join(", ", names.SelectMany(n => brought?.Where(f => f.Name.Equals(n, StringComparison.OrdinalIgnoreCase)).Select(Address).OfType<string>().Distinct() is { } files && files.Any() ? files : [s_bundled.Contains(n) ? "./#" + n : n])));
     }
 }

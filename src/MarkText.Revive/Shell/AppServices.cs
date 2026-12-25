@@ -26,6 +26,7 @@ internal sealed class AppServices
         Sessions = new SessionStore(dataFolder);
         Recent = new RecentList(Path.Combine(dataFolder, "recent.json"));
         Editor = new EditorServices { Text = key => Texts[key] };
+        Themes = new ThemeFolder(Path.Combine(dataFolder, "themes"));
         Theme = Theme.Get("light");
         Spelling.Changed += RefreshSpelling;
         ApplyPreferences(null);
@@ -41,6 +42,7 @@ internal sealed class AppServices
     public Localization Texts { get; private set; }
     public SessionStore Sessions { get; }
     public RecentList Recent { get; }
+    public ThemeFolder Themes { get; }
     public EditorServices Editor { get; }
     public Theme Theme { get; private set; }
     public List<MainWindow> Windows { get; } = [];
@@ -106,9 +108,36 @@ internal sealed class AppServices
     private void ApplyTheme()
     {
         string id = Preferences.Is("followSystemTheme") ? Preferences.String(IsSystemDark() ? "darkModeTheme" : "lightModeTheme") : Preferences.String("theme");
-        Theme = Theme.Get(id, Preferences.String("customCss"));
+        Theme = ThemeOf(id);
+        _themeTime = Themes.TimeOf(id);
         if (Application.Current is { } app) Fill(app.Resources, Theme);
         ThemeChanged?.Invoke();
+    }
+
+    private DateTime _themeTime;
+
+    /// <summary>A theme by its name. One that is gone, or cannot be read, is replaced by the standard one.</summary>
+    /// <param name="isPaper">Whether it is for an export, where neither the changes of the user nor rules for the screen apply.</param>
+    public Theme ThemeOf(string id, bool isPaper = false)
+    {
+        string custom = isPaper ? "" : Preferences.String("customCss");
+        if (!id.StartsWith(Theme.TyporaPrefix, StringComparison.Ordinal)) return Theme.Get(id, custom);
+        try
+        {
+            if (Themes.FileOf(id) is { } file)
+            {
+                var theme = Theme.FromTypora(id, file, custom, isPaper);
+                return isPaper ? theme.With(theme.Style! with { IsFixed = true }) : theme;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return Theme.Get("light", custom);
+    }
+
+    /// <summary>Reads the theme again when its file has changed, so that its author sees what a change does.</summary>
+    public void CheckTheme()
+    {
+        if (Theme.Id.StartsWith(Theme.TyporaPrefix, StringComparison.Ordinal) && Themes.TimeOf(Theme.Id) != _themeTime) ApplyTheme();
     }
 
     /// <summary>Makes the colors of a theme available to the control templates under the names of the style sheets.</summary>

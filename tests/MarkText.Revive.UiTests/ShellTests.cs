@@ -7,6 +7,7 @@ using MarkText.Revive.Core.Export;
 using MarkText.Revive.Core.IO;
 using MarkText.Revive.Core.Settings;
 using MarkText.Revive.Core.Theming;
+using MarkText.Revive.Editor;
 using MarkText.Revive.Shell;
 
 namespace MarkText.Revive.UiTests;
@@ -311,6 +312,62 @@ internal static class ShellTests
         write.GetAwaiter().GetResult();
         string page = File.ReadAllText(html);
         Check.That(page.Contains("<svg", StringComparison.Ordinal) && page.Contains("<math", StringComparison.Ordinal) && !page.Contains("<script", StringComparison.Ordinal), "the page is not complete");
+    }
+
+    [UiTest]
+    private static void ThemesForTyporaWork()
+    {
+        using var desk = new Desk();
+        string source = Path.Combine(desk.Folder, "downloaded");
+        Directory.CreateDirectory(Path.Combine(source, "my-theme"));
+        Directory.CreateDirectory(Path.Combine(source, "something-else"));
+        File.WriteAllText(Path.Combine(source, "my-theme", "colors.css"), ":root{--bg-color:#102030;--text-color:#e0e0e0}");
+        File.WriteAllText(Path.Combine(source, "my-theme", "run.exe"), "no part of a theme");
+        File.WriteAllText(Path.Combine(source, "my-theme.css"), "@import url('my-theme/colors.css'); html{font-size:20px} #write h1{font-size:3rem;text-align:center} h2 span{background:#8ab4f8;color:#102030} blockquote{border-left:4px solid #8ab4f8;background:#203040}");
+        string id = desk.Services.Themes.Import(Path.Combine(source, "my-theme.css"));
+        string folder = desk.Services.Themes.Create();
+        Check.Equal("typora:my-theme", id, "identifier");
+        Check.That(File.Exists(Path.Combine(folder, "my-theme", "colors.css")) && !File.Exists(Path.Combine(folder, "my-theme", "run.exe")) && !Directory.Exists(Path.Combine(folder, "something-else")), "the wrong files were copied");
+        Check.That(desk.Services.Themes.All.Contains((id, "My Theme")), "the theme is not in the list");
+
+        var tab = desk.Open("a.md", "# One\n\n## Two\n\n> quote\n\ntext\n");
+        desk.Window.SetTheme(id);
+        Desk.Settle();
+        var palette = tab.View!.Palette;
+        Check.Equal("#102030", palette.Theme.Background.Css, "background");
+        Check.Near(20, palette.FontSize, 0.01, "font size");
+        Check.Near(60, palette.Style(new TextRole(TextRoleKind.Heading, 1)).Size, 0.01, "size of a heading");
+        var first = tab.View.PlacedUnits[0].Layout.Flows.First();
+        Check.Near(tab.View.ColumnWidth / 2, first.Origin.X + first.Flow.Lines[0].X + first.Flow.Lines[0].Text.Width / 2, 2, "middle of a centered heading");
+        Desk.Shot("typora-theme");
+
+        // A setting of the user goes before the theme, and an edited file is read again.
+        desk.Services.Preferences.Set("fontSize", 14);
+        Desk.Settle();
+        Check.Near(14, tab.View.Palette.FontSize, 0.01, "font size of the user");
+        File.WriteAllText(Path.Combine(folder, "my-theme.css"), "body{background:#fafafa}");
+        File.SetLastWriteTimeUtc(Path.Combine(folder, "my-theme.css"), DateTime.UtcNow.AddMinutes(1));
+        desk.Services.CheckTheme();
+        Desk.Settle();
+        Check.Equal("#fafafa", tab.View.Palette.Theme.Background.Css, "background after a change of the file");
+
+        foreach (string theme in (string[])[id, ExportSettings.EditorTheme])
+        {
+            var settings = new ExportSettings { Theme = theme };
+            string pdf = Path.Combine(desk.Folder, "a.pdf"), html = Path.Combine(desk.Folder, "a.html");
+            var pages = MarkText.Revive.Printing.PagePrinter.ExportPdfAsync(Exporting.JobOf(desk.Window, tab, settings), pdf);
+            Desk.Wait(() => pages.IsCompleted, "the PDF file", 40_000);
+            pages.GetAwaiter().GetResult();
+            var write = Exporting.WriteHtmlAsync(desk.Window, tab, settings, null, html);
+            Desk.Wait(() => write.IsCompleted, "the HTML file");
+            write.GetAwaiter().GetResult();
+            Check.That(File.ReadAllText(html).Contains("background-color:#fafafa", StringComparison.Ordinal), "the page has other colors");
+        }
+
+        File.Delete(Path.Combine(folder, "my-theme.css"));
+        desk.Services.CheckTheme();
+        Desk.Settle();
+        Check.Equal("light", desk.Services.Theme.Id, "theme after its file is gone");
     }
 
     /// <summary>Pages are laid out on a thread of their own, with the same code as the editor.</summary>

@@ -12,9 +12,9 @@ public readonly record struct Rgba(byte R, byte G, byte B, byte A = 255)
     {
         if (string.IsNullOrWhiteSpace(css)) return null;
         var s = css.AsSpan().Trim();
-        if (s.StartsWith("linear-gradient(", StringComparison.OrdinalIgnoreCase))
+        if (s.Contains("gradient(", StringComparison.OrdinalIgnoreCase))
         {
-            var inner = Regex.Match(css, @"#[0-9a-fA-F]{3,8}|rgba?\([^)]*\)");
+            var inner = Regex.Match(css, @"#[0-9a-fA-F]{3,8}|(rgb|hsl)a?\([^)]*\)");
             return inner.Success ? Parse(inner.Value) : null;
         }
         if (s[0] == '#')
@@ -44,9 +44,33 @@ public readonly record struct Rgba(byte R, byte G, byte B, byte A = 255)
             }
             return new Rgba(Byte(values[0]), Byte(values[1]), Byte(values[2]), Byte(values[3] * 255));
         }
+        if (s.StartsWith("hsl", StringComparison.OrdinalIgnoreCase)) return Hsl(s);
         if (s.Equals("transparent", StringComparison.OrdinalIgnoreCase)) return new Rgba(0, 0, 0, 0);
         var named = System.Drawing.Color.FromName(s.ToString());
         return named.IsKnownColor && !named.IsSystemColor ? new Rgba(named.R, named.G, named.B) : null;
+    }
+
+    private static Rgba? Hsl(ReadOnlySpan<char> s)
+    {
+        int open = s.IndexOf('('), close = s.IndexOf(')');
+        if (open < 0 || close < open) return null;
+        var parts = s[(open + 1)..close].ToString().Replace("deg", "", StringComparison.OrdinalIgnoreCase).Split([',', ' ', '/'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (parts.Length < 3) return null;
+        Span<double> values = stackalloc double[4];
+        values[3] = 1;
+        for (int i = 0; i < Math.Min(4, parts.Length); i++)
+        {
+            if (!double.TryParse(parts[i].AsSpan().TrimEnd('%'), CultureInfo.InvariantCulture, out values[i])) return null;
+            if (i > 0 && (i < 3 || parts[i].EndsWith('%'))) values[i] /= 100;
+        }
+        double hue = values[0] / 30, light = Math.Clamp(values[2], 0, 1), reach = Math.Clamp(values[1], 0, 1) * Math.Min(light, 1 - light);
+        return new Rgba(Channel(0), Channel(8), Channel(4), Byte(values[3] * 255));
+
+        byte Channel(double from)
+        {
+            double k = ((from + hue) % 12 + 12) % 12;
+            return Byte(255 * (light - reach * Math.Max(-1, Math.Min(Math.Min(k - 3, 9 - k), 1))));
+        }
     }
 
     private static byte Byte(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
@@ -74,7 +98,7 @@ public readonly record struct Rgba(byte R, byte G, byte B, byte A = 255)
 /// A theme of the original application. The style sheets it ships with are the single source of the colors, they are read
 /// here for their custom properties and for the token colors of the code highlighter.
 /// </summary>
-public sealed class Theme
+public sealed partial class Theme
 {
     private static readonly HashSet<string> s_dark =
     [
@@ -120,6 +144,9 @@ public sealed class Theme
     public string Id { get; }
     public bool IsDark { get; }
 
+    /// <summary>Fonts, sizes and boxes, when the theme has its own.</summary>
+    public ThemeStyle? Style { get; private init; }
+
     /// <summary>Colors by Prism token class, such as "keyword" or "string".</summary>
     public IReadOnlyDictionary<string, TokenStyle> TokenColors { get; }
 
@@ -162,7 +189,7 @@ public sealed class Theme
     public Rgba Background => this["editorBgColor"];
 
     /// <summary>Width of the editor with its margins, unless the user has set another one.</summary>
-    public double EditorWidth => Id == "light" ? 800 : 750;
+    public double EditorWidth => Style?.Width ?? (Id == "light" ? 800 : 750);
 
     /// <summary>These themes draw square task boxes instead of round ones.</summary>
     public bool HasSquareTasks => Id is "graphite" or "one-dark" or "ulysses";

@@ -23,6 +23,7 @@ internal sealed partial class MainWindow
     {
         Activated += (_, _) =>
         {
+            Services.CheckTheme();
             if (ActiveTab is { IsLoaded: true } tab) CheckOnDisk(tab);
         };
         Drop += OnDrop;

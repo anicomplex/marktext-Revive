@@ -71,6 +71,9 @@ public sealed class Preferences
 
     private JsonNode? Node(string key) => _values.TryGetPropertyValue(key, out var value) ? value : s_defaults[key];
 
+    /// <summary>Whether the user has another value than the one this comes with.</summary>
+    public bool IsChanged(string key) => _values.ContainsKey(key);
+
     public T Get<T>(string key) => Node(key) is { } node ? node.Deserialize<T>()! : default!;
     public bool Is(string key) => Node(key)?.GetValueKind() == JsonValueKind.True;
     public string String(string key) => Node(key)?.ToString() ?? string.Empty;
