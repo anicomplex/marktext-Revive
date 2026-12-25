@@ -11,7 +11,7 @@ internal static class WarmUp
     private const string Sample = """
         # Heading 标题
 
-        Some *text* with **bold**, `code`, ~~more~~, a [link](https://example.com), a note[^1] and $x_1^2 + \sqrt{a+b}$. 中文内容，“标点”。
+        Some *text* with **bold**, `code`, ~~more~~, a [link](https://example.com), a note[^1] and $x_1^2 + \sqrt{a+b}$ :smile:. 中文内容，“标点”。
 
         - [ ] open 列表
           - nested **bold**
@@ -27,6 +27,10 @@ internal static class WarmUp
         ```
 
         > A quote
+        >
+        > - with a list
+
+        ---
 
         $$
         \int_{0}^{1} \frac{x^2}{y} \, dx = \sum_{i=1}^{n} \begin{pmatrix} a & b \\ c & d \end{pmatrix}
@@ -38,12 +42,15 @@ internal static class WarmUp
 
         """;
 
-    private static bool s_isDone;
+    private static bool s_isStarted;
+
+    /// <summary>Becomes true at the end, whether it went well or not.</summary>
+    public static bool IsFinished { get; private set; }
 
     public static void Start(Theme theme, Preferences preferences, double pixelsPerDip)
     {
-        if (s_isDone) return;
-        s_isDone = true;
+        if (s_isStarted) return;
+        s_isStarted = true;
         var (syntax, settings) = (preferences.Markdown, preferences.Editor);
         var thread = new Thread(() =>
         {
@@ -67,6 +74,7 @@ internal static class WarmUp
             {
                 // Nothing depends on this. What fails here is reported when it happens in a document.
             }
+            IsFinished = true;
             Dispatcher.CurrentDispatcher.InvokeShutdown();
         })
         {

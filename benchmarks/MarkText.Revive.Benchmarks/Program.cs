@@ -184,24 +184,39 @@ internal static class Program
         Add("startup", "idle", 0, "working set, empty document", Samples.Of(memory).Median, "MB", 150);
     }
 
-    /// <summary>Every text in a program that has just been started, which is how the original is measured. This includes compiling code and loading fonts.</summary>
+    /// <summary>
+    /// Every text in a program that has just been started, which is how the original is measured. This includes compiling
+    /// code and loading fonts. The very first program reads the fonts from the disk, later ones find them in memory, so
+    /// the short texts, where this matters most, are pasted three times.
+    /// </summary>
     private static void FirstPastes()
     {
         foreach (int size in s_quick ? (int[])[10_000] : [10_000, 100_000, 1_000_000])
         {
             foreach (string kind in Kinds())
             {
-                var info = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, UseShellExecute = false };
-                info.ArgumentList.Add("--first");
-                info.ArgumentList.Add(FormattableString.Invariant($"{kind},{size}"));
-                using var process = Process.Start(info)!;
-                string[] numbers = process.StandardOutput.ReadToEnd().Trim().Split(' ');
-                process.WaitForExit();
-                if (process.ExitCode != 0 || numbers.Length != 2) throw new InvalidOperationException($"No result for the first paste of {kind}");
-                Add("first", kind, size, "visible", double.Parse(numbers[0], CultureInfo.InvariantCulture), "ms");
-                Add("first", kind, size, "longest time without reaction", double.Parse(numbers[1], CultureInfo.InvariantCulture), "ms");
+                var (visible, longest, warm) = StartAndPaste(kind, size);
+                Add("first", kind, size, "visible", visible, "ms");
+                Add("first", kind, size, "longest time without reaction", longest, "ms");
+                if (size > 10_000) continue;
+                Add("first", kind, size, "warm-up took", warm, "ms");
+                Add("first", kind, size, "visible, started again", Math.Max(StartAndPaste(kind, size).Visible, StartAndPaste(kind, size).Visible), "ms");
             }
         }
+    }
+
+    private static (double Visible, double Longest, double Warm) StartAndPaste(string kind, int size)
+    {
+        var info = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, UseShellExecute = false };
+        info.ArgumentList.Add("--first");
+        info.ArgumentList.Add(FormattableString.Invariant($"{kind},{size}"));
+        using var process = Process.Start(info)!;
+        string[] numbers = process.StandardOutput.ReadToEnd().Trim().Split(' ');
+        process.WaitForExit();
+        if (process.ExitCode != 0 || numbers.Length != 3) throw new InvalidOperationException($"No result for the first paste of {kind}");
+        return (Of(0), Of(1), Of(2));
+
+        double Of(int index) => double.Parse(numbers[index], CultureInfo.InvariantCulture);
     }
 
     private static int PasteOnce(string what)
@@ -211,13 +226,18 @@ internal static class Program
         Clipboard.SetText(text);
         s_window.NewTab();
         // Long enough for everything that the start left for later, as with the original.
-        for (long start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start).TotalMilliseconds < 1500; Thread.Sleep(5)) Idle();
+        double warm = -1;
+        for (var watch = Stopwatch.StartNew(); watch.ElapsedMilliseconds < 1500; Thread.Sleep(5))
+        {
+            Idle();
+            if (warm < 0 && WarmUp.IsFinished) warm = watch.Elapsed.TotalMilliseconds;
+        }
         using var meter = new Meter();
         s_window.Commands["edit.paste"].Run();
         Drawn();
         double visible = meter.Elapsed;
         Idle();
-        Console.WriteLine(FormattableString.Invariant($"{visible:0.0} {meter.Longest:0.0}"));
+        Console.WriteLine(FormattableString.Invariant($"{visible:0.0} {meter.Longest:0.0} {warm:0.0}"));
         return s_window.ActiveTab!.Session!.Text.Length < text.Length - 2 ? 1 : 0;
     }
 
