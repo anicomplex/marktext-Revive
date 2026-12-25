@@ -121,6 +121,9 @@ internal sealed class AppServices
             "buttonBgColorHover", "buttonFontColor", "deleteColor", "highlightThemeColor", "tableBorderColor", "maskColor"]) Set(name, theme[name]);
         var over = theme["floatBgColor"].Over(theme.Background);
         Set("floatBgColor", over);
+        // A window with Mica has its own values for these two.
+        Set("frameBgColor", theme.Background);
+        Set("frameSideBgColor", theme["sideBarBgColor"]);
         Set("hover", theme["editorColor"].WithAlpha(0.08));
         Set("line", theme["editorColor"].WithAlpha(0.1));
         Set("buttonLine", theme["editorColor"].WithAlpha(0.18));

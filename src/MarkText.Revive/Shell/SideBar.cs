@@ -25,7 +25,7 @@ internal sealed class SideBar : DockPanel
     public SideBar(MainWindow window)
     {
         _window = window;
-        this.Style(BackgroundProperty, "sideBarBgColor");
+        this.Style(BackgroundProperty, "frameSideBgColor");
         SetResourceReference(TextElement.ForegroundProperty, "sideBarColor");
         _filesButton = Ui.IconToggle("folder", window.Services["sideBar.icons.files"], () => Show("files"));
         _searchButton = Ui.IconToggle("search", window.Services["sideBar.icons.search"], () => ShowSearch(null));

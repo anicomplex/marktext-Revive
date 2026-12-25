@@ -44,7 +44,9 @@
       "crashTitle": "Something went wrong",
       "crashDetail": "Your changes were written to the recovery folder and come back at the next start. Details are in logs/error.log in the data folder.",
       "continue": "Continue",
-      "quit": "Quit"
+      "quit": "Quit",
+      "mica": "Mica background",
+      "micaNote": "The title bar, the tabs and the side bar show a little of the desktop picture. Needs Windows 11 22H2 and the title bar of MarkText Revive."
     }
   },
   "zh-CN": {
@@ -92,7 +94,9 @@
       "crashTitle": "出现了问题",
       "crashDetail": "你的修改已写入恢复文件夹，下次启动时会恢复。详细信息见数据文件夹中的 logs/error.log。",
       "continue": "继续",
-      "quit": "退出"
+      "quit": "退出",
+      "mica": "Mica 云母背景",
+      "micaNote": "标题栏、标签栏和侧边栏会隐约透出桌面壁纸的颜色。需要 Windows 11 22H2 或更新版本，并使用 MarkText Revive 自带的标题栏。"
     }
   }
 }

@@ -44,7 +44,8 @@ internal sealed partial class MainWindow : Window
         _isNative = services.Preferences.String("titleBarStyle") == "native";
         if (!_isNative)
         {
-            // The frame of the system lies behind the whole window, see Ui.ApplyFrame.
+            // WPF has no picture for a moment whenever the size changes, and then the frame of the system shows through. Here it
+            // fills the whole window, and Backdrop gives it a color that nobody notices. In its own it is white, or half transparent.
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = TitleBar.BarHeight, ResizeBorderThickness = new Thickness(6), GlassFrameThickness = new Thickness(-1), CornerRadius = default, UseAeroCaptionButtons = false });
         }
         Ui.Prepare(this, services);
@@ -58,6 +59,8 @@ internal sealed partial class MainWindow : Window
         _palette = new CommandPalette(this);
         _welcome = new WelcomePage(this);
         BuildLayout();
+        _content.Style(System.Windows.Controls.Panel.BackgroundProperty, "editorBgColor");
+        if (!_isNative) Backdrop = new Backdrop(this, services, _titleBar, _strip, _sideBar);
         Restore(restored?.Window);
         InitializeFiles();
         services.Windows.Add(this);
@@ -85,6 +88,7 @@ internal sealed partial class MainWindow : Window
     public ObservableCollection<string> Folders { get; }
     public WordCount? SelectionCount { get; private set; }
     public SideBar SideBar => _sideBar;
+    public Backdrop? Backdrop { get; }
     public OutlinePanel Outline => _outline;
     public FindBar Find => _find;
     public Notifications Notifications => _notifications;
@@ -103,7 +107,7 @@ internal sealed partial class MainWindow : Window
         _content.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
         _content.ColumnDefinitions.Add(_tocRight);
         _content.Add(_outline, _host.At(column: 1), _find.At(column: 1), _notifications.At(column: 1));
-        _workspace.Add(_strip.At(1), _content.At(2));
+        _workspace.Add(new Border().Style(Border.BackgroundProperty, "frameBgColor"), _strip.At(1), _content.At(2));
         _root.Add(_sideBar, _workspace.At(column: 1), _splitter.At(column: 1), _titleBar.At(columnSpan: 2), _palette.At(columnSpan: 2));
         _splitter.DragDelta += (_, e) =>
         {

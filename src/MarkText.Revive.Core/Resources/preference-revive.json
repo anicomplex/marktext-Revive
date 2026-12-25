@@ -1,6 +1,7 @@
 {
   "loadRemoteImages": false,
   "recentLimit": 20,
+  "mica": true,
   "sideBarVisible": false,
   "sideBarWidth": 280,
   "sideBarPanel": "files",

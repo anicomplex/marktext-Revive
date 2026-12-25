@@ -41,21 +41,25 @@ internal static unsafe partial class ResizeTests
             desk.Window.Activate();
             Desk.Shot("resize");
             Console.WriteLine($"     drawing in tier {RenderCapability.Tier >> 16}");
-            foreach (string theme in (string[])["gruvbox-light", "one-dark"])
+            foreach (var (theme, hasMica) in ((string, bool)[])[("gruvbox-light", false), ("one-dark", false), ("light", true), ("one-dark", true)])
             {
                 desk.Services.Preferences.Set("theme", theme);
+                desk.Services.Preferences.Set("mica", hasMica);
                 Desk.Pause(300);
                 var usual = new Dictionary<uint, int>();
                 Film(desk, Way.Still, usual);
-                Console.WriteLine($"     {theme}");
-                var before = Film(desk, Way.Before, usual);
-                Console.WriteLine($"     before: {before}");
+                Desk.Pause(400);
+                nint screen = GetDC(0);
+                Console.WriteLine($"     {theme}{(hasMica ? $", Mica {(Shell.Backdrop.IsSupported ? "on" : "is not supported")}" : "")}: caption {GetPixel(screen, 700, 3):X6}, side bar {GetPixel(screen, 20, 300):X6} (blue, green, red)");
+                _ = ReleaseDC(0, screen);
+                var before = hasMica ? null : Film(desk, Way.Before, usual);
+                if (before is not null) Console.WriteLine($"     before: {before}");
                 var now = Film(desk, Way.Now, usual);
                 Console.WriteLine($"     now:    {now}");
                 Check.That(now.All > 50, "too few pictures");
                 // Without a graphics card, and in Wine, the picture gets to the screen in another way.
                 if (RenderCapability.Tier == 0) continue;
-                Check.That(before.Strange > 0, "the film does not show the flashes of the old frame");
+                Check.That(before is null || before.Strange > 0, "the film does not show the flashes of the old frame");
                 Check.That(now.Strange <= 1, "another color than that of the theme flashes up");
             }
         }
@@ -93,6 +97,8 @@ internal static unsafe partial class ResizeTests
         int side = (int)(desk.Window.SideBar.ActualWidth * VisualTreeHelper.GetDpi(desk.Window).DpiScaleX) - 8;
         uint text = Number(background), sideColor = Number(desk.Services.Theme["sideBarBgColor"].Over(background));
         int all = 0, strange = 0, empty = 0, withSide = 0, most = 0, steps = 0, width = SmallWidth, height = SmallHeight;
+        // While the size changes, Mica makes way for these.
+        uint frame = text, frameSide = sideColor;
         string worst = "";
         List<double> whole = [];
         bool isDone = false;
@@ -120,7 +126,7 @@ internal static unsafe partial class ResizeTests
                         else
                         {
                             // Letters and lines have no runs of one color, a flash has nothing else.
-                            if (run >= 5 && last != text && last != sideColor && last != Behind) CollectionsMarshal.GetValueRefOrAddDefault(colors, last, out _) += run;
+                            if (run >= 5 && last != text && last != sideColor && last != Behind && last != Volatile.Read(ref frame) && last != Volatile.Read(ref frameSide)) CollectionsMarshal.GetValueRefOrAddDefault(colors, last, out _) += run;
                             (last, run) = (pixel, 1);
                         }
                         if (pixel == text && x < side) wrongSide++;
@@ -163,6 +169,8 @@ internal static unsafe partial class ResizeTests
                 Volatile.Write(ref height, SmallHeight + size * 4);
                 long start = Stopwatch.GetTimestamp();
                 SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
+                if (desk.Window.Resources["frameBgColor"] is SolidColorBrush { Color: var top } && top.A == 255) Volatile.Write(ref frame, Number(new Core.Theming.Rgba(top.R, top.G, top.B)));
+                if (desk.Window.Resources["frameSideBgColor"] is SolidColorBrush { Color: var left } && left.A == 255) Volatile.Write(ref frameSide, Number(new Core.Theming.Rgba(left.R, left.G, left.B)));
                 whole.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
             }
             Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
@@ -175,7 +183,7 @@ internal static unsafe partial class ResizeTests
         if (way == Way.Before)
         {
             chrome.GlassFrameThickness = glass;
-            Shell.Ui.ApplyFrame(desk.Window, desk.Services.Theme);
+            desk.Window.Backdrop!.Update();
         }
         return new Result(all, strange, empty, withSide, most, moves ? whole.Average() : 0, worst);
 
@@ -216,6 +224,7 @@ internal static unsafe partial class ResizeTests
     [LibraryImport("gdi32.dll")] private static partial nint CreateDIBSection(nint dc, in BitmapHeader header, uint usage, out uint* pixels, nint section, uint offset);
     [LibraryImport("gdi32.dll")] private static partial nint SelectObject(nint dc, nint item);
     [LibraryImport("gdi32.dll")] private static partial int BitBlt(nint to, int x, int y, int width, int height, nint from, int fromX, int fromY, int operation);
+    [LibraryImport("gdi32.dll")] private static partial uint GetPixel(nint dc, int x, int y);
     [LibraryImport("gdi32.dll")] private static partial int GdiFlush();
     [LibraryImport("gdi32.dll")] private static partial int DeleteObject(nint item);
     [LibraryImport("gdi32.dll")] private static partial int DeleteDC(nint dc);

@@ -196,6 +196,7 @@ internal sealed class PreferencesWindow : Window
         form.Row(T("theme.customCss"), css, _services["revive.customCssNote"]);
 
         form.Title(T("general.window.title"));
+        if (Backdrop.IsSupported) form.Row(_services["revive.mica"], form.Switch(P.Is("mica"), value => P.Set("mica", value)), _services["revive.micaNote"]);
         Choice(form, "titleBarStyle", "general.window.titleBarStyle.title", [(T("general.window.titleBarStyle.custom"), "custom"), (T("general.window.titleBarStyle.native"), "native")], "general.window.requiresRestart");
         form.Row(T("general.window.zoom"), form.Choice([.. Enumerable.Range(4, 13).Select(static i => ((i * 12.5).ToString("0.#", CultureInfo.CurrentCulture) + "%", i / 8.0))], Math.Round(P.Number("zoom") * 8) / 8, value => P.Set("zoom", value)));
         Switch(form, "hideScrollbar", "general.window.hideScrollbars");

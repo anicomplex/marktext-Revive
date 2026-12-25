@@ -25,7 +25,7 @@ internal sealed class TabStrip : Grid
         ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
         var bar = new DockPanel { LastChildFill = true };
         this.Add(_scroller, add.At(column: 1));
-        this.Style(BackgroundProperty, "editorBgColor");
+        this.Style(BackgroundProperty, "frameBgColor");
         var line = new Rectangle { Height = 1, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false }.At(columnSpan: 2);
         line.Style(Shape.FillProperty, "line");
         Children.Insert(0, line);
