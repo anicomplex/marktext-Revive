@@ -127,6 +127,14 @@ internal sealed partial class EditorView
                 if (formula.ErrorText is { } error) return Message(error, null, isError: true);
                 return Layout(formula.Height + padding * 2, dc => formula.Draw(dc, new Point(0, padding)), new Preview { Leaf = leaf, Source = source, FirstNumber = formula.FirstNumber, HasReferences = formula.HasReferences });
             }
+            case BlockKind.Paragraph:
+            {
+                _hasContents = true;
+                var headings = ShownHeadings();
+                if (headings.Count == 0) return Message($"< {Services.Text("revive.noHeadings")} >", null);
+                var list = new HtmlPreview(Palette, headings, width);
+                return Layout(list.Height, list.Draw, new Preview { Leaf = leaf, Source = source, Html = list });
+            }
             case BlockKind.HtmlBlock:
             {
                 var root = HtmlNode.Parse(source);

@@ -26,6 +26,25 @@ internal sealed class HtmlPreview : IDisposable
         Height = Blocks(root, 0, 0, width, new Look(InlineStyle.None, null, ColumnAlignment.None, new TextRole(TextRoleKind.Body), null, false), ref used);
     }
 
+    /// <summary>A list of headings, each a link to its place.</summary>
+    public HtmlPreview(Palette palette, IReadOnlyList<Heading> headings, double width)
+    {
+        (_palette, _objects, _isOpen) = (palette, static (_, _, _) => null, static _ => false);
+        int least = headings.Min(static h => h.Level);
+        double y = 0, step = 24 * palette.Unit;
+        foreach (var heading in headings)
+        {
+            if (heading.Text.Length == 0) continue;
+            double x = step * (heading.Level - least);
+            var link = new InlineNode(InlineKind.Link, 0, 0) { Url = "#" + heading.Slug };
+            var run = new ProjectionRun(0, heading.Text.Length, 0, heading.Text.Length, InlineStyle.Link, link, InlineObject.None);
+            var flow = new TextFlow(palette, Projection.Styled(heading.Text, [run]), new TextRole(TextRoleKind.Body), Math.Max(20, width - x), new FlowOptions { Wrap = true });
+            _flows.Add((flow, new Point(x, y)));
+            y += flow.Height;
+        }
+        Height = y;
+    }
+
     public double Height { get; }
     public IReadOnlyList<(TextFlow Flow, Point Origin)> Flows => _flows;
     public IReadOnlyList<(Rect Bounds, HtmlNode Details)> Summaries => _summaries;

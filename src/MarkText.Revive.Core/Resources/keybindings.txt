@@ -97,3 +97,4 @@ tabs.switchToNinth	Ctrl+9
 tabs.switchToTenth	Ctrl+0
 file.quick-open	Ctrl+P
 file.quick-open-recent	
+paragraph.table-of-contents	

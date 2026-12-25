@@ -435,4 +435,16 @@ public class EditingTests
             Assert.Equal(text, session.Text.ToString());
         }
     }
+
+    [Fact]
+    public void ContentsStandForTheHeadings()
+    {
+        Check("a¦\n\nb", "a\n\n[TOC]\n\n¦b", static s => s.InsertContents());
+        Check("¦", "[TOC]\n\n¦", static s => s.InsertContents());
+        foreach (var (text, isContents) in ((string, bool)[])[("[TOC]", true), ("[toc]  ", true), ("> [TOC]", true), ("[TOC] a", false), ("[TOC\n]", false), ("# [TOC]", false), ("[TOCS]", false)])
+        {
+            var session = Open(text + "¦");
+            Assert.Equal(isContents, session.UnitsOf(0).Any(static u => u.Kind == UnitKind.Preview));
+        }
+    }
 }

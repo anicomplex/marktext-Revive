@@ -52,7 +52,7 @@ internal sealed partial class EditorTools
     {
         var target = _view.TargetAt(point);
         var node = target?.Run.Node;
-        bool isFootnote = node?.Kind == InlineKind.FootnoteReference, isLink = node?.Url is { Length: > 0 } && target!.Run.Style.HasFlag(InlineStyle.Link) && target.Run.Object == InlineObject.None;
+        bool isFootnote = node?.Kind == InlineKind.FootnoteReference, isLink = node?.Url is { Length: > 0 } && !_view.IsContents(point) && target!.Run.Style.HasFlag(InlineStyle.Link) && target.Run.Object == InlineObject.None;
         if (!isFootnote && (!isLink || _services.Preferences.Is("hideLinkPopup")))
         {
             _linkTimer?.Stop();

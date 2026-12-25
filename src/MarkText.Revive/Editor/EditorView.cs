@@ -260,7 +260,9 @@ internal sealed partial class EditorView : FrameworkElement
                 return RendersHtml && !ReferenceEquals(unit.Leaf, _activeLeaf);
             case UnitKind.Code when unit.Leaf.Kind == BlockKind.HtmlBlock && !RendersHtml:
                 return true;
-            case UnitKind.Code or UnitKind.Fence when HasPreview(unit.Leaf, block):
+            case UnitKind.Text when unit.Leaf.Kind != BlockKind.Paragraph:
+                return true;
+            case UnitKind.Text or UnitKind.Code or UnitKind.Fence when HasPreview(unit.Leaf, block):
                 return ReferenceEquals(unit.Leaf, _activeLeaf);
             default:
                 return true;
@@ -270,7 +272,7 @@ internal sealed partial class EditorView : FrameworkElement
     private bool RendersHtml => Session.ProjectionOptions.RenderHtml;
 
     private bool HasPreview(Block leaf, int block) =>
-        leaf.Kind is BlockKind.MathBlock or BlockKind.HtmlBlock || leaf.Kind == BlockKind.CodeBlock && UnitBuilder.HasPreview(leaf, Session.Text, Session.Markdown.StartOf(block));
+        leaf.Kind is BlockKind.MathBlock or BlockKind.HtmlBlock || leaf.Kind is BlockKind.CodeBlock or BlockKind.Paragraph && UnitBuilder.HasPreview(leaf, Session.Text, Session.Markdown.StartOf(block));
 
     private void UpdateActive()
     {
@@ -302,6 +304,7 @@ internal sealed partial class EditorView : FrameworkElement
         for (int i = 0; i < e.Added.Count; i++) Estimate(e.Index + i);
         ForgetRemoved(e);
         UpdateNumbers(e);
+        UpdateContents(e);
         _activeBlock = -1;
         _activeLeaf = null;
         if (Session.HasFolds) RefreshFolding();

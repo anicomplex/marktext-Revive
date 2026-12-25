@@ -132,6 +132,29 @@ internal sealed partial class EditorView
                 || layout.Flows.Any(static f => f.Flow.Objects?.Exists(static o => o.Visualization is FormulaVisual { FirstNumber: not null } or FormulaVisual { HasReferences: true }) == true);
     }
 
+    /// <summary>A longer list helps nobody and would take time at every change of a heading.</summary>
+    private const int MostHeadings = 1000;
+    private bool _hasContents;
+
+    /// <summary>What a list of contents shows. In a very long document that is only its upper levels.</summary>
+    private List<Heading> ShownHeadings()
+    {
+        var headings = Session.Markdown.Outline();
+        for (int level = 6; level > 1 && headings.Count > MostHeadings; level--) headings.RemoveAll(h => h.Level >= level);
+        return headings.Count > MostHeadings ? headings[..MostHeadings] : headings;
+    }
+
+    /// <summary>Writes the lists of contents anew when a heading has changed.</summary>
+    private void UpdateContents(BlocksChangedEventArgs e)
+    {
+        if (!_hasContents || Session.Markdown.IsParsing) return;
+        if (!_isParsed) _isParsed = true;
+        else if (!e.Added.Concat(e.Removed).Any(static b => b.Kind == BlockKind.Heading)) return;
+        foreach (var layout in _measured) layout.IsStale |= layout is DrawnLayout { Content: Preview { Leaf.Kind: BlockKind.Paragraph } };
+    }
+
+    private bool _isParsed;
+
     private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth) => CreateObject(run, properties, maxWidth, null);
 
     private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth, TopBlock? block)

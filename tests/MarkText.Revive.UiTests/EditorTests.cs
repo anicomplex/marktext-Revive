@@ -1,6 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
+using MarkText.Revive.Core.Editing;
+using MarkText.Revive.Core.Markdown;
 using MarkText.Revive.Core.Text;
 using MarkText.Revive.Editor;
 
@@ -253,6 +255,37 @@ internal static class EditorTests
         bench.View.Execute(static s => s.UnfoldAll());
         bench.Settle();
         Check.Near(before, bench.View.CaretBounds(bench.Session.Caret)!.Value.Top, 0.5, "caret");
+    }
+
+    [UiTest]
+    private static void ContentsFollowTheHeadings()
+    {
+        using var bench = new Bench("[TOC]\n\n# One\n\n## Two *b*\n\n### Three\n\n## Four\n\nend\n");
+        bench.MoveTo("end");
+        Check.Equal("One|Two b|Three|Four", Shown(), "contents");
+        bench.Shot("contents");
+        bench.MoveTo("### Three", 9);
+        bench.Type("x");
+        bench.MoveTo("# One");
+        bench.View.Execute(static s => s.ReplaceRange(s.Caret, s.Caret, "# Zero\n\n"));
+        bench.Settle();
+        Check.Equal("Zero|One|Two b|Threex|Four", Shown(), "contents after an edit");
+
+        string? opened = null;
+        bench.View.LinkOpened += url => opened = url;
+        var contents = Contents()!.Value;
+        var flow = contents.Layout.Flows.ElementAt(2);
+        var point = new Point(bench.View.ColumnLeft + flow.Origin.X + 6, contents.Y + flow.Origin.Y + 8);
+        Check.That(bench.View.IsContents(point), "the point is not in the contents");
+        Check.Equal("#two-b", bench.View.TargetAt(point)?.Run.Node?.Url, "link");
+        bench.MoveTo("[TOC]", 5);
+        Check.That(bench.View.PlacedUnits.Any(static p => p.Unit.Kind == UnitKind.Text && p.Unit.Leaf.Kind == BlockKind.Paragraph && p.Unit.Start == 0 && p.Origin == 0), "the source is hidden under the caret");
+        bench.Press(Key.Back);
+        Check.That(Contents() is null, "[TOC is no list of contents");
+        Check.Equal(null, opened, "opened link");
+
+        EditorView.Placed? Contents() => bench.View.PlacedUnits.Where(static p => p.Unit is { Kind: UnitKind.Preview, Leaf.Kind: BlockKind.Paragraph }).Select(static p => (EditorView.Placed?)p).FirstOrDefault();
+        string Shown() => string.Join('|', Contents()!.Value.Layout.Flows.Select(static f => f.Flow.Projection.Display));
     }
 
     [UiTest]

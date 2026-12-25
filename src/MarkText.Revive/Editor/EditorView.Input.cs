@@ -135,7 +135,7 @@ internal sealed partial class EditorView
                     return;
                 }
             }
-            if (control && target.Run.Node?.Url is { Length: > 0 } url && target.Run.Style.HasFlag(InlineStyle.Link))
+            if ((control || IsContents(point)) && target.Run.Node?.Url is { Length: > 0 } url && target.Run.Style.HasFlag(InlineStyle.Link))
             {
                 LinkOpened?.Invoke(url);
                 return;
@@ -259,6 +259,9 @@ internal sealed partial class EditorView
         return new EditorTarget(hit.Run, start, start + hit.Run.Length, Rect.Offset(hit.Bounds, ColumnLeft + IndentOf(placed.Unit).Left, placed.Y));
     }
 
+    /// <summary>Whether a list of contents is there, whose lines need no key to be followed.</summary>
+    public bool IsContents(Point point) => UnitUnder(point) is { Unit: { Kind: UnitKind.Preview, Leaf.Kind: BlockKind.Paragraph } };
+
     private bool ClickDecoration(Point point)
     {
         if (UnitUnder(point) is not { } placed) return false;
@@ -327,7 +330,7 @@ internal sealed partial class EditorView
         bool control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var target = TargetAt(point);
         bool isLink = target?.Run.Style.HasFlag(InlineStyle.Link) == true;
-        Cursor = target?.Run.Object == InlineObject.Image || isLink && control || control && ReferenceAt(point) is not null ? Cursors.Hand : Cursors.IBeam;
+        Cursor = target?.Run.Object == InlineObject.Image || isLink && (control || IsContents(point)) || control && ReferenceAt(point) is not null ? Cursors.Hand : Cursors.IBeam;
         string? tip = isLink && target!.Run.Node!.Url is { Length: > 0 } url ? url : null;
         if (!Equals(ToolTip, tip)) ToolTip = tip;
     }

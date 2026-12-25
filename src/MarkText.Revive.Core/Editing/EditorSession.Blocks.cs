@@ -277,6 +277,9 @@ public sealed partial class EditorSession
 
     public void InsertRule() => InsertBlock(static _ => ("---", 3), paragraphAfter: true);
 
+    /// <summary>The place where the headings of the document are listed.</summary>
+    public void InsertContents() => InsertBlock(static _ => ("[TOC]", 5), paragraphAfter: true);
+
     public void InsertFrontMatter()
     {
         if (Markdown.Blocks[0].Kind == BlockKind.FrontMatter)

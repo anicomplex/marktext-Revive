@@ -144,8 +144,16 @@ public static class UnitBuilder
     {
         BlockKind.MathBlock or BlockKind.HtmlBlock => true,
         BlockKind.CodeBlock when block.IsFenced => IsDiagram(LanguageOf(block, text, topStart)),
+        BlockKind.Paragraph => IsContents(block, text, topStart),
         _ => false,
     };
+
+    /// <summary>A paragraph that is nothing but [TOC] stands for the headings of the document.</summary>
+    public static bool IsContents(Block block, Rope text, int topStart)
+    {
+        if (block is not { Kind: BlockKind.Paragraph, Lines: [{ Length: >= 5 and <= 16 } line] } || text[topStart + line.Start] != '[') return false;
+        return text.ToString(topStart + line.Start, line.Length).AsSpan().TrimEnd().Equals("[TOC]", StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <param name="first">No block precedes this one in the document.</param>
     /// <param name="last">No block follows.</param>
@@ -321,6 +329,7 @@ public static class UnitBuilder
             if (end - start <= EditorUnit.TextChunk * 3 / 2)
             {
                 units.Add(new EditorUnit(UnitKind.Text, block, containers, start, end));
+                if (IsContents(block, text, topStart)) units.Add(new EditorUnit(UnitKind.Preview, block, containers, block.End, block.End));
                 return;
             }
             for (int from = start; from < end;)

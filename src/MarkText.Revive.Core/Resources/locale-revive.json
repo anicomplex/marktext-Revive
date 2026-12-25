@@ -48,7 +48,9 @@
       "mica": "Mica background",
       "micaNote": "The title bar, the tabs and the side bar show a little of the desktop picture. Needs Windows 11 22H2 and the title bar of MarkText Revive.",
       "smartPunctuation": "Smart punctuation",
-      "smartPunctuationNote": "While typing, straight quotes become “curly” ones, -- a dash and ... an ellipsis. Ctrl+Z brings back what was typed. Code, formulas and links stay as they are."
+      "smartPunctuationNote": "While typing, straight quotes become “curly” ones, -- a dash and ... an ellipsis. Ctrl+Z brings back what was typed. Code, formulas and links stay as they are.",
+      "contents": "Table of Contents",
+      "noHeadings": "There are no headings yet"
     }
   },
   "zh-CN": {
@@ -100,7 +102,9 @@
       "mica": "Mica 云母背景",
       "micaNote": "标题栏、标签栏和侧边栏会隐约透出桌面壁纸的颜色。需要 Windows 11 22H2 或更新版本，并使用 MarkText Revive 自带的标题栏。",
       "smartPunctuation": "智能标点",
-      "smartPunctuationNote": "输入时把直引号变成弯引号“”，-- 变成破折号，... 变成省略号。按 Ctrl+Z 可以恢复成原来输入的字符。代码、公式和链接不受影响。"
+      "smartPunctuationNote": "输入时把直引号变成弯引号“”，-- 变成破折号，... 变成省略号。按 Ctrl+Z 可以恢复成原来输入的字符。代码、公式和链接不受影响。",
+      "contents": "目录",
+      "noHeadings": "还没有标题"
     }
   }
 }
