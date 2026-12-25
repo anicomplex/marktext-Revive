@@ -34,6 +34,7 @@ internal static partial class CaptionTests
     {
         using var desk = new Desk(static s => s.Preferences.Set("mica", true));
         desk.Open("a.md", "# Title\n");
+        desk.Window.Width = 900;
         desk.Window.Topmost = true;
         desk.Window.Activate();
         var panel = (UIElement)VisualTreeHelper.GetParent(Named(desk, "titleBar.close"));
@@ -87,34 +88,34 @@ internal static partial class CaptionTests
     [UiTest]
     private static void TheTitleShowsThePathAsWished()
     {
-        using var desk = new Desk();
-        const string Name = "A name of some length for a file.md";
-        string file = Path.Combine("a folder with a long name", "another folder with a long name", Name);
-        desk.Open(file, "# Title\n");
+        // The screen of a build server is only 1024 pixels wide, so the whole path must be short enough for that.
+        using var desk = new Desk(folder: Path.Combine(Path.GetTempPath(), "revive-test-" + Environment.ProcessId));
+        const string Name = "notes of a day.md";
+        desk.Open(Name, "# Title\n");
         var bar = Bar(desk);
         var path = Desk.Find<TextBlock>(bar).Single(static t => t.TextTrimming == TextTrimming.CharacterEllipsis);
         var clip = Desk.Find<Border>(bar).Single(b => b.ClipToBounds && b.IsAncestorOf(path));
-        string all = Path.Combine(desk.Folder, file).Replace("\\", "/", StringComparison.Ordinal);
+        string all = Path.Combine(desk.Folder, Name).Replace("\\", "/", StringComparison.Ordinal);
         Check.Equal("full", desk.Services.Preferences.String("titleBarPath"), "mode of a new installation");
         foreach (string mode in (string[])["full", "name", "auto"])
         {
             desk.Services.Preferences.Set("titleBarPath", mode);
             List<string> shown = [];
-            foreach (int width in (int[])[1500, 1000, 754, 550, 1500])
+            foreach (int width in (int[])[1020, 740, 550, 1020])
             {
                 desk.Window.Width = width;
                 Desk.Pause(60);
-                string text = string.Concat(path.Inlines.OfType<Run>().Select(static r => r.Text)).Replace("  ›  ", "/", StringComparison.Ordinal).Replace("\u2068", "", StringComparison.Ordinal).Replace("\u2069", "", StringComparison.Ordinal);
-                shown.Add(text);
-                Check.That(text == all || text == Name || mode == "full" && text.StartsWith("…/", StringComparison.Ordinal) && all.EndsWith(text[1..], StringComparison.Ordinal), $"{mode} at {width}: {text}");
+                shown.Add(string.Concat(path.Inlines.OfType<Run>().Select(static r => r.Text)).Replace("  ›  ", "/", StringComparison.Ordinal).Replace("\u2068", "", StringComparison.Ordinal).Replace("\u2069", "", StringComparison.Ordinal));
                 var bounds = path.TransformToAncestor(clip).TransformBounds(new Rect(path.RenderSize));
                 Check.That(bounds.Left >= 0 && bounds.Right <= clip.ActualWidth + 0.5, $"the path is cut at {width}: {bounds} in {clip.ActualWidth}");
                 double buttons = Named(desk, "menu.window.alwaysOnTop").TransformToAncestor(bar).Transform(default).X;
                 Check.That(clip.TransformToAncestor(bar).Transform(new Point(clip.ActualWidth, 0)).X <= buttons, $"the path is under the buttons at {width}");
-                Desk.Shot($"caption-{mode}-{width}", 1500, 60);
+                Desk.Shot($"caption-{mode}-{width}", 1020, 60);
             }
-            Check.That(shown[0] == shown[4] && shown[0] == (mode == "name" ? Name : all), $"{mode} in a wide window: {shown[0]}");
-            Check.That(shown[3] == Name && (mode == "full" ? shown[1].StartsWith("…/", StringComparison.Ordinal) : shown[1] == Name), $"{mode} in a narrow window: {shown[1]}");
+            Console.WriteLine($"     {mode}: {string.Join(" | ", shown)}");
+            Check.That(shown[0] == (mode == "name" ? Name : all) && shown[3] == shown[0], $"{mode} in a wide window");
+            Check.That(mode == "full" ? shown[1].StartsWith("…/", StringComparison.Ordinal) && all.EndsWith(shown[1][1..], StringComparison.Ordinal) : shown[1] == Name, $"{mode} in a narrow window");
+            Check.Equal(Name, shown[2], $"{mode} in the smallest window");
         }
         desk.Run("file.new-tab");
         Desk.Pause(60);

@@ -99,7 +99,7 @@ internal static unsafe partial class ResizeTests
         int all = 0, strange = 0, empty = 0, withSide = 0, most = 0, steps = 0, width = SmallWidth, height = SmallHeight;
         // While the size changes, Mica makes way for these.
         uint frame = text, frameSide = sideColor;
-        string worst = "";
+        string worst = "", colorsSeen = "";
         List<double> whole = [];
         bool isDone = false;
         var camera = new Thread(() =>
@@ -143,7 +143,10 @@ internal static unsafe partial class ResizeTests
                     if (!moves) usual[found] = Math.Max(times, usual.GetValueOrDefault(found));
                     else if (times - usual.GetValueOrDefault(found) is var more && more > count) (color, count) = (found, more);
                 }
-                if (count > 1200) strange++;
+                if (count > 1200)
+                {
+                    if (moves && ++strange <= 5) colorsSeen += $"\n        {color:X6} on {count} pixels at step {Volatile.Read(ref steps)}, {Volatile.Read(ref width)} × {Volatile.Read(ref height)}, {Where(pixels, color)}";
+                }
                 if (wrongSide > 400) withSide++;
                 if (ink < 3000) empty++;
                 int wrong = (count > 1200 ? count : 0) + wrongSide + (ink < 3000 ? SmallWidth * SmallHeight : 0);
@@ -185,9 +188,23 @@ internal static unsafe partial class ResizeTests
             chrome.GlassFrameThickness = glass;
             desk.Window.Backdrop!.Update();
         }
-        return new Result(all, strange, empty, withSide, most, moves ? whole.Average() : 0, worst);
+        return new Result(all, strange, empty, withSide, most, moves ? whole.Average() : 0, colorsSeen + worst);
 
         static uint Number(Core.Theming.Rgba color) => (uint)(color.R << 16 | color.G << 8 | color.B);
+    }
+
+    private static string Where(uint* pixels, uint color)
+    {
+        int left = ScreenWidth, top = ScreenHeight, right = 0, bottom = 0;
+        for (int y = 0; y < ScreenHeight; y++)
+        {
+            for (int x = 0; x < ScreenWidth; x++)
+            {
+                if ((pixels[y * ScreenWidth + x] & 0xFFFFFF) != color) continue;
+                (left, top, right, bottom) = (Math.Min(left, x), Math.Min(top, y), Math.Max(right, x), Math.Max(bottom, y));
+            }
+        }
+        return $"between {left}, {top} and {right}, {bottom}";
     }
 
     /// <summary>The picture in letters, for the log: . text area, s side bar, m what is behind the window, W white, # the worst color, x other.</summary>
