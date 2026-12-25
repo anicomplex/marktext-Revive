@@ -43,10 +43,11 @@ public static partial class HtmlExport
     {
         var settings = options.Settings;
         int equation = 1;
+        EquationLabels? labels = null;
         string body = HtmlRenderer.Render(text, blocks, options.Syntax, new HtmlRenderOptions
         {
             HeadingIds = true, Sanitize = true, ShowFrontMatter = settings.ShowFrontMatter, SoftBreakAsSpace = options.SoftBreakAsSpace, BreaksInItems = true,
-            Math = (source, isDisplay) => ToMathML(source, isDisplay, ref equation), CodeBlock = (language, code) => Code(language, code, options.Diagram),
+            Math = (source, isDisplay) => ToMathML(source, isDisplay, ref equation, () => labels ??= new EquationLabels(text, blocks, options.Syntax)), CodeBlock = (language, code) => Code(language, code, options.Diagram),
             ImageSource = url => Resolve(url, options), LinkTarget = url => Resolve(url, options),
         });
         var toc = TocLine().Match(body);
@@ -99,12 +100,14 @@ public static partial class HtmlExport
 
         """;
 
-    private static string? ToMathML(string source, bool isDisplay, ref int equation)
+    private static string? ToMathML(string source, bool isDisplay, ref int equation, Func<EquationLabels> labels)
     {
         var formula = Formula.Parse(source, isDisplay);
         if (formula.Error is not null) return null;
+        if (EquationLabels.ReferencesIn(source).Length > 0) formula.Resolve(labels());
         string result = formula.ToMathML(equation);
         equation += formula.NumberCount;
+        if (!isDisplay && formula.OnlyReference is { } label && labels().Has(label)) result = $"<a href=\"#{HtmlRenderer.Escape(Uri.EscapeDataString(Formula.IdOf(label)))}\">{result}</a>";
         return result;
     }
 

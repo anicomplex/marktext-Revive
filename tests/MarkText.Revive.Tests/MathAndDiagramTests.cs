@@ -78,6 +78,44 @@ public class MathAndDiagramTests
         Assert.Equal(expected.Split(' ').Count(static t => t is "(3)" or "(4)"), formula.NumberCount);
     }
 
+    private const string Labelled = "See $\\eqref{b}$, $\\ref{t}$, $\\eqref{t}$, $\\ref{c}$ and $\\ref{no}$.\n\n$$\n\\begin{align}a \\label{a}\\\\b\\label{b}\\end{align}\n$$\n\n$$\nx \\label{c d}\\label{c}\n$$\n\n$$\nx \\tag{T}\\label{t}\n$$\n\n$$\n\\begin{equation}y\\end{equation}\n$$\n";
+
+    [Fact]
+    public void ReferencesShowTheNumbersOfTheirEquations()
+    {
+        var document = new TextDocument(Rope.From(Labelled));
+        var markdown = new MarkdownDocument(document, MarkdownOptions.Default);
+        var labels = new EquationLabels(document.Text, markdown.Blocks, markdown.Options);
+        Assert.Equal("1\n2\n3\n3\n", labels.KeyOf(["a", "b", "c", "c d", "no"]));
+        Assert.Equal(Labelled.IndexOf("\\label{b}", StringComparison.Ordinal), labels.OffsetOf("b"));
+        Assert.Null(labels.OffsetOf("no"));
+        string html = HtmlExport.Build(document.Text, markdown.Blocks, new HtmlExportOptions { Settings = new ExportSettings(), Syntax = MarkdownOptions.Default });
+        var page = XDocument.Parse(html[html.IndexOf("<article", StringComparison.Ordinal)..(html.IndexOf("</article>", StringComparison.Ordinal) + 10)]);
+        Assert.Equal("See (2), T, (T), 3 and ??.", page.Root!.Element("p")!.Value);
+        Assert.Equal(["#eq-b", "#eq-t", "#eq-t", "#eq-c"], page.Descendants("a").Select(static a => (string?)a.Attribute("href")));
+        Assert.Equal(["eq-a", "eq-b", "eq-c-d", "eq-t"], page.Descendants().Attributes("id").Select(static a => a.Value));
+        Assert.Contains("(4)", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("(5)", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AnEditTellsWhetherReferencesChange()
+    {
+        var document = new TextDocument(Rope.From(Labelled));
+        var markdown = new MarkdownDocument(document, MarkdownOptions.Default);
+        _ = new EquationLabels(document.Text, markdown.Blocks, markdown.Options);
+        bool? hasChanged = null;
+        markdown.BlocksChanged += (_, e) => hasChanged = EquationNumbers.HaveChanged(document.Text, e, markdown.Options);
+        document.Insert(0, "x");
+        Assert.False(hasChanged);
+        document.Insert(document.Text.ToString().IndexOf("\\label{b}", StringComparison.Ordinal) + 7, "b");
+        Assert.True(hasChanged);
+        document.Insert(document.Text.ToString().IndexOf("b\\label", StringComparison.Ordinal), "2");
+        Assert.False(hasChanged);
+        document.Insert(document.Text.ToString().IndexOf("\\tag{T", StringComparison.Ordinal) + 5, "V");
+        Assert.True(hasChanged);
+    }
+
     [Fact]
     public void NumbersRunThroughTheDocument()
     {

@@ -101,22 +101,64 @@ internal sealed class MathParser
     {
         public MathNode? Tag { get; set; }
         public bool HasNone { get; set; }
+
+        /// <summary>The argument of \tag, which references show without its parentheses.</summary>
+        public MathNode? Name { get; set; }
+        public List<string> Labels { get; } = [];
     }
+
+    private readonly RowTag _whole = new();
+    private readonly List<EquationLabel> _labels = [];
+    private readonly List<ReferenceNode> _references = [];
+    private int _numbers;
 
     private RowTag? _row;
 
-    /// <summary>Tag given by \tag, for display formulas.</summary>
-    public MathNode? Tag { get; private set; }
+    /// <param name="Tag">What \tag gives to the formula as a whole, or a number for its label.</param>
+    /// <param name="Label">First label of the formula as a whole.</param>
+    internal readonly record struct Result(MathNode Node, MathNode? Tag, string? Label, List<EquationLabel> Labels, List<ReferenceNode> References);
 
-    public static (MathNode Node, MathNode? Tag) Parse(string source, bool isDisplay)
+    public static Result Parse(string source, bool isDisplay)
     {
         if (source.Length > LongestInput) throw new MathException("The formula is too long.", 0);
         var parser = new MathParser(source, isDisplay);
         var list = parser.List(static t => t.IsEnd);
         var end = parser.Next();
         if (!end.IsEnd) throw Unexpected(end);
-        return (list, parser.Tag);
+        return parser.Finish(list);
     }
+
+    private Result Finish(ListNode list)
+    {
+        if (_isDisplay && _whole.Labels.Count > 0)
+        {
+            // Behind an environment with numbers, a label belongs to its last row.
+            var last = Formula.Numbered(list).LastOrDefault();
+            if (_whole.Tag is null && last?.Tags is [.., { } tag])
+            {
+                foreach (string label in _whole.Labels) _labels.Add(tag is NumberNode ? new EquationLabel(label, _numbers - 1) : new EquationLabel(label, 0) { Tag = tag, TagText = Join(tag) });
+            }
+            else
+            {
+                // A label is only there to be referred to, so the formula gets a number for it.
+                if (_whole.Tag is null && !_whole.HasNone && last is null) _whole.Tag = NumberNode.Next;
+                Name(_whole);
+            }
+        }
+        return new Result(list, _whole.Tag, _isDisplay ? _whole.Labels.FirstOrDefault() : null, _labels, _references);
+    }
+
+    /// <summary>Notes what the labels of a row stand for.</summary>
+    private void Name(RowTag row)
+    {
+        foreach (string label in row.Labels)
+        {
+            if (row.Name is { } name) _labels.Add(new EquationLabel(label, 0) { Tag = name, TagText = Join(name) });
+            else if (row.Tag is NumberNode) _labels.Add(new EquationLabel(label, _numbers));
+        }
+    }
+
+    private static string Join(MathNode node) => MathMLWriter.Write(node, null, null, false);
 
     // ---- Tokens ------------------------------------------------------------------------------------------------
 
@@ -595,20 +637,24 @@ internal sealed class MathParser
             case "Set": return new FencedNode("{", [new SpaceNode(3 / 18.0), Argument(), new SpaceNode(3 / 18.0)], "}") { Class = MathClass.Inner };
             case "tag" or "tag*":
                 if (!_isDisplay) throw new MathException(@"\tag works only in display equations", token.Position);
-                if ((_row is null ? Tag : _row.Tag) is not null) throw new MathException(@"Multiple \tag", token.Position);
-                var tag = TextArgument(MathVariant.Roman);
+                var row = _row ?? _whole;
+                if (row.Tag is not null) throw new MathException(@"Multiple \tag", token.Position);
+                var tag = row.Name = TextArgument(MathVariant.Roman);
                 if (name == "tag") tag = new ListNode([new TextNode("(", MathVariant.Roman), tag, new TextNode(")", MathVariant.Roman)]);
-                if (_row is null) Tag = tag;
-                else _row.Tag = tag;
+                row.Tag = tag;
                 return null;
             case "notag" or "nonumber":
-                if (_row is not null) _row.HasNone = true;
+                (_row ?? _whole).HasNone = true;
                 return null;
             case "relax" or "allowbreak" or "nobreak" or "displaylimits" or "hfill" or "hfil":
                 return null;
             case "label":
-                ArgumentTokens();
+                (_row ?? _whole).Labels.Add(ArgumentText().Trim());
                 return null;
+            case "ref" or "eqref":
+                var reference = new ReferenceNode(ArgumentText().Trim(), name == "eqref");
+                _references.Add(reference);
+                return reference;
             case "href":
                 ArgumentTokens();
                 return Argument();
@@ -950,7 +996,11 @@ internal sealed class MathParser
         void AddTag()
         {
             if (array.Tags is null) return;
-            array.Tags.Add(_row!.Tag ?? (hasNumbers && !_row.HasNone ? NumberNode.Next : null));
+            _row!.Tag ??= hasNumbers && !_row.HasNone ? NumberNode.Next : null;
+            array.Tags.Add(_row.Tag);
+            array.Labels.Add(_row.Labels.FirstOrDefault());
+            Name(_row);
+            if (_row.Tag is NumberNode) _numbers++;
             _row = new RowTag();
         }
 

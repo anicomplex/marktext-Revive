@@ -100,6 +100,19 @@ internal sealed partial class EditorView
     }
 
     private bool _hasNumbers;
+    private EquationLabels? _labels;
+
+    /// <summary>What the references of a formula point to, or null when it has none.</summary>
+    private EquationLabels? LabelsFor(string source)
+    {
+        if (EquationLabels.ReferencesIn(source).Length == 0) return null;
+        _hasNumbers = true;
+        return _labels ??= new EquationLabels(Session.Text, Session.Markdown.Blocks, Session.Markdown.Options);
+    }
+
+    /// <summary>The place of the formula that the one under a point refers to.</summary>
+    public int? ReferenceAt(Point point) =>
+        TargetAt(point) is { Run: { Object: InlineObject.Math, Node.Literal: { } source } } && LabelsFor(source) is { } labels && FormulaRenderer.Get(source, false, 1, labels).Reference is { } label ? labels.OffsetOf(label) : null;
 
     /// <summary>Number of the first equation of a formula, or null when it has none.</summary>
     public int? NumberOf(string source, TopBlock? block)
@@ -112,16 +125,11 @@ internal sealed partial class EditorView
     /// <summary>Draws the formulas anew whose numbers an edit has changed.</summary>
     private void UpdateNumbers(BlocksChangedEventArgs e)
     {
-        if (!_hasNumbers) return;
-        int before = e.Removed.Sum(EquationNumbers.KnownIn), after = 0, start = e.Start;
-        foreach (var block in e.Added)
-        {
-            after += EquationNumbers.In(Session.Text, start, block, Session.Markdown.Options);
-            start += block.Length;
-        }
-        if (before == after) return;
+        _labels = null;
+        if (!_hasNumbers || !EquationNumbers.HaveChanged(Session.Text, e, Session.Markdown.Options)) return;
         foreach (var layout in _measured)
-            layout.IsStale |= layout is DrawnLayout { Content: Preview { FirstNumber: not null } } || layout.Flows.Any(static f => f.Flow.Objects?.Exists(static o => o.Visualization is FormulaVisual { FirstNumber: not null }) == true);
+            layout.IsStale |= layout is DrawnLayout { Content: Preview { FirstNumber: not null } or Preview { HasReferences: true } }
+                || layout.Flows.Any(static f => f.Flow.Objects?.Exists(static o => o.Visualization is FormulaVisual { FirstNumber: not null } or FormulaVisual { HasReferences: true }) == true);
     }
 
     private InlineVisual? CreateObject(ProjectionRun run, RunProperties properties, double maxWidth) => CreateObject(run, properties, maxWidth, null);
@@ -135,7 +143,7 @@ internal sealed partial class EditorView
         }
         if (run.Object is InlineObject.Math or InlineObject.DisplayMath)
             return new FormulaVisual(Palette, run.Node!.Literal!, run.Object == InlineObject.DisplayMath, properties.FontRenderingEmSize, properties.ForegroundBrush, maxWidth, Services.Text("Invalid Mathematical Formula"),
-                run.Object == InlineObject.DisplayMath ? NumberOf(run.Node.Literal!, block) : null);
+                run.Object == InlineObject.DisplayMath ? NumberOf(run.Node.Literal!, block) : null, LabelsFor(run.Node.Literal!));
         return null;
     }
 

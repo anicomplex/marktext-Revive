@@ -83,6 +83,7 @@ internal sealed class Preview : IDisposable
 
     /// <summary>Number of its first equation, if it has numbers. Formulas above can change it.</summary>
     public int? FirstNumber { get; init; }
+    public bool HasReferences { get; init; }
     public IEnumerable<(TextFlow Flow, Point Origin)> Flows => Html?.Flows ?? [];
     public void Dispose() => Html?.Dispose();
 }
@@ -122,9 +123,9 @@ internal sealed partial class EditorView
                 return Message($"< {Services.Text("Empty Mathematical Formula")} >", null);
             case BlockKind.MathBlock:
             {
-                var formula = new FormulaVisual(Palette, source, true, Palette.FontSize, Palette.Brush("editorColor"), width, "", NumberOf(source, block));
+                var formula = new FormulaVisual(Palette, source, true, Palette.FontSize, Palette.Brush("editorColor"), width, "", NumberOf(source, block), LabelsFor(source));
                 if (formula.ErrorText is { } error) return Message(error, null, isError: true);
-                return Layout(formula.Height + padding * 2, dc => formula.Draw(dc, new Point(0, padding)), new Preview { Leaf = leaf, Source = source, FirstNumber = formula.FirstNumber });
+                return Layout(formula.Height + padding * 2, dc => formula.Draw(dc, new Point(0, padding)), new Preview { Leaf = leaf, Source = source, FirstNumber = formula.FirstNumber, HasReferences = formula.HasReferences });
             }
             case BlockKind.HtmlBlock:
             {

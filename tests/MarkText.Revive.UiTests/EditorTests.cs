@@ -213,7 +213,6 @@ internal static class EditorTests
         Check.That(bench.View.CaretBounds(bench.Session.Caret) is not null, "caret is off screen");
     }
 
-    /// <summary>Renders every Markdown file of the picture folder, to look at.</summary>
     [UiTest]
     private static void EquationNumbersFollowEdits()
     {
@@ -236,6 +235,53 @@ internal static class EditorTests
         }
     }
 
+    [UiTest]
+    private static void HeadingsInQuotesAndListsFold()
+    {
+        using var bench = new Bench("> ## Quote\n>\n> hidden\n>\n> ## Next\n\n- # Item\n\n  hidden\n\n  1. ### Deep\n\n     hidden\n\n10. ## Ten\n\n    hidden\n\nend\n");
+        bench.MoveTo("end");
+        double before = bench.View.CaretBounds(bench.Session.Caret)!.Value.Top;
+        foreach (string heading in (string[])["## Quote", "### Deep", "## Ten"])
+        {
+            var unit = bench.Session.Locate(bench.Text.IndexOf(heading, StringComparison.Ordinal));
+            bench.View.Execute(s => s.ToggleFold(unit.Block, unit.Unit.Leaf));
+        }
+        bench.Settle();
+        bench.Shot("folded");
+        Check.Equal(1, bench.View.PlacedUnits.Count(p => bench.Session.Text.ToString(p.Origin + p.Unit.Start, p.Unit.End - p.Unit.Start) == "hidden"), "parts in sight");
+        Check.That(bench.View.CaretBounds(bench.Session.Caret)!.Value.Top < before - 60, "nothing moved up");
+        bench.View.Execute(static s => s.UnfoldAll());
+        bench.Settle();
+        Check.Near(before, bench.View.CaretBounds(bench.Session.Caret)!.Value.Top, 0.5, "caret");
+    }
+
+    [UiTest]
+    private static void ReferencesFollowTheirEquations()
+    {
+        using var bench = new Bench("See $\\eqref{e}$.\n\n$$\nx=1\\label{e}\n$$\n\nend\n");
+        bench.MoveTo("end");
+        Check.That(Reference() is { Width: > 10 }, "the reference is no link");
+        bench.Shot("reference");
+        var before = Reference();
+        bench.MoveTo("See");
+        bench.View.Execute(static s => s.ReplaceRange(0, 0, "$$\ny\\label{f}\n$$\n\n"));
+        bench.Settle();
+        Check.That(Reference() is { } after && !ReferenceEquals(before, after), "the reference still shows the old number");
+        Check.Equal(bench.Text.IndexOf("\\label{e}", StringComparison.Ordinal), bench.View.ReferenceAt(CenterOf()) ?? -1, "place of the equation");
+        bench.MoveTo("\\label{e}", 7);
+        bench.Type("x");
+        Check.That(Reference() is null, "the reference still leads to a label that is gone");
+
+        FormulaVisual? Reference() => bench.View.PlacedUnits.SelectMany(static u => u.Layout.Flows).SelectMany(static f => f.Flow.Objects ?? []).Select(static o => o.Visualization).OfType<FormulaVisual>().FirstOrDefault(static f => f.Reference is not null);
+
+        Point CenterOf()
+        {
+            var bounds = bench.View.CaretBounds(bench.Text.IndexOf("$\\eqref", StringComparison.Ordinal))!.Value;
+            return new Point(bounds.X + 8, bounds.Y + bounds.Height / 2);
+        }
+    }
+
+    /// <summary>Renders every Markdown file of the picture folder, to look at.</summary>
     [UiTest]
     private static void Pictures()
     {

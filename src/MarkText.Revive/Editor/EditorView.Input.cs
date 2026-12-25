@@ -140,6 +140,11 @@ internal sealed partial class EditorView
                 LinkOpened?.Invoke(url);
                 return;
             }
+            if (control && ReferenceAt(point) is { } equation)
+            {
+                Jump(equation);
+                return;
+            }
         }
         var (offset, atEnd) = HitTest(point);
         _desiredX = null;
@@ -322,7 +327,7 @@ internal sealed partial class EditorView
         bool control = Keyboard.Modifiers.HasFlag(ModifierKeys.Control);
         var target = TargetAt(point);
         bool isLink = target?.Run.Style.HasFlag(InlineStyle.Link) == true;
-        Cursor = target?.Run.Object == InlineObject.Image || isLink && control ? Cursors.Hand : Cursors.IBeam;
+        Cursor = target?.Run.Object == InlineObject.Image || isLink && control || control && ReferenceAt(point) is not null ? Cursors.Hand : Cursors.IBeam;
         string? tip = isLink && target!.Run.Node!.Url is { Length: > 0 } url ? url : null;
         if (!Equals(ToolTip, tip)) ToolTip = tip;
     }

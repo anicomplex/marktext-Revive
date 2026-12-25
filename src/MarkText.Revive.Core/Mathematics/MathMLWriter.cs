@@ -6,16 +6,20 @@ namespace MarkText.Revive.Core.Mathematics;
 /// <summary>Writes formulas as MathML Core, for HTML export and for pasting into other programs.</summary>
 internal static class MathMLWriter
 {
-    public static string Write(MathNode node, MathNode? tag, bool isDisplay, int firstNumber = 1)
+    /// <summary>Where the link of a reference leads.</summary>
+    public static string IdOf(string label) => "eq-" + string.Join('-', label.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
+    public static string Write(MathNode node, MathNode? tag, string? label, bool isDisplay, int firstNumber = 1)
     {
         var w = new StringBuilder("<math xmlns=\"http://www.w3.org/1998/Math/MathML\"");
+        if (label is not null) w.Append($" id=\"{Attribute(IdOf(label))}\"");
         w.Append(isDisplay ? " display=\"block\">" : ">");
         if (tag is not null)
         {
             w.Append("<mtable style=\"width:100%\"><mtr><mtd style=\"width:50%\"></mtd><mtd>");
             Node(w, node);
             w.Append("</mtd><mtd style=\"width:50%;text-align:right\">");
-            Node(w, tag);
+            Node(w, tag is NumberNode ? NumberNode.Of(firstNumber) : tag);
             w.Append("</mtd></mtr></mtable>");
         }
         else if (Formula.Numbered(node).Any())
@@ -48,6 +52,9 @@ internal static class MathMLWriter
                 break;
             case SymbolNode symbol:
                 Symbol(w, symbol);
+                break;
+            case ReferenceNode reference:
+                Node(w, reference.Shown);
                 break;
             case TextNode text:
                 string style = text.Variant switch { MathVariant.Bold => " style=\"font-weight:bold\"", MathVariant.Italic => " style=\"font-style:italic\"", MathVariant.Mono => " style=\"font-family:monospace\"", MathVariant.Sans => " style=\"font-family:sans-serif\"", _ => "" };
@@ -227,7 +234,7 @@ internal static class MathMLWriter
         string alignments = new([.. node.Columns.Where(static c => c is 'l' or 'c' or 'r')]);
         for (int r = 0; r < node.Rows.Count; r++)
         {
-            w.Append("<mtr>");
+            w.Append(node.Labels.ElementAtOrDefault(r) is { } label ? $"<mtr id=\"{Attribute(IdOf(label))}\">" : "<mtr>");
             if (hasTags) w.Append("<mtd style=\"width:50%\"></mtd>");
             for (int i = 0; i < (hasTags ? node.Rows.Max(static row => row.Count) : node.Rows[r].Count); i++)
             {

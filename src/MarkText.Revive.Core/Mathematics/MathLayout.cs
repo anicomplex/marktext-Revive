@@ -32,6 +32,7 @@ internal sealed class MathLayout(MathTextMeasure measure)
     {
         SymbolNode symbol => Symbol(symbol, c),
         TextNode text => Text(text.Text, text.Variant, c),
+        ReferenceNode reference => Layout(reference.Shown, c),
         ListNode list => List(list.Items, c),
         ScriptsNode scripts => Scripts(scripts, c),
         OperatorNode op => Layout(op.Body, c),

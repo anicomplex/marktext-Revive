@@ -155,6 +155,23 @@ internal sealed class NumberNode : MathNode
     public static NumberNode Next { get; } = new();
 
     public static MathNode Of(int number) => new TextNode($"({number})", MathVariant.Roman);
+    public static MathNode Plain(int number) => new TextNode(number.ToString(System.Globalization.CultureInfo.InvariantCulture), MathVariant.Roman);
+}
+
+/// <summary>\ref and \eqref. What they show depends on the other formulas of the document.</summary>
+internal sealed class ReferenceNode(string label, bool hasParentheses) : MathNode
+{
+    public string Label { get; } = label;
+    public MathNode? Target { get; set; }
+
+    public MathNode Shown
+    {
+        get
+        {
+            var target = Target ?? new TextNode("??", MathVariant.Roman);
+            return hasParentheses ? new ListNode([new TextNode("(", MathVariant.Roman), target, new TextNode(")", MathVariant.Roman)]) : target;
+        }
+    }
 }
 
 internal sealed class ArrayNode : MathNode
@@ -171,6 +188,9 @@ internal sealed class ArrayNode : MathNode
     /// for the next number of the document, null for nothing.
     /// </summary>
     public List<MathNode?>? Tags { get; init; }
+
+    /// <summary>First label of each row, for the environments with <see cref="Tags"/>.</summary>
+    public List<string?> Labels { get; } = [];
     public string Left { get; init; } = "";
     public string Right { get; init; } = "";
     public MathStyle Style { get; init; } = MathStyle.Text;

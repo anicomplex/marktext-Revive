@@ -7,32 +7,36 @@ namespace MarkText.Revive.Editor;
 internal static class FormulaRenderer
 {
     private const int MostKept = 2000;
-    private static readonly Dictionary<(string Source, bool IsDisplay, int FirstNumber), Rendered> s_cache = [];
+    private static readonly Dictionary<(string Source, bool IsDisplay, int FirstNumber, string? References), Rendered> s_cache = [];
     private static readonly Lazy<GlyphTypeface> s_font = new(static () => new GlyphTypeface(new Uri(Path.Combine(AppContext.BaseDirectory, "Fonts", "latinmodern-math.otf"))));
     private static readonly Typeface s_text = new(Fonts.Family("Open Sans", "Open Sans", false), FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
 
     /// <summary>KaTeX sets formulas this much larger than the text around them, so their letters look equally large.</summary>
     public const double Scale = 1.21;
 
-    public sealed record Rendered(string? Error, MathBox? Body, List<(MathBox Box, double Y)> Tags);
+    /// <param name="Reference">The label of a formula that only refers to another one.</param>
+    public sealed record Rendered(string? Error, MathBox? Body, List<(MathBox Box, double Y)> Tags, string? Reference = null);
 
-    public static Rendered Get(string source, bool isDisplay, int firstNumber)
+    /// <param name="labels">What references point to, for a formula that has some.</param>
+    public static Rendered Get(string source, bool isDisplay, int firstNumber, EquationLabels? labels = null)
     {
+        string? references = labels?.KeyOf(EquationLabels.ReferencesIn(source));
         // Pages are laid out on a thread of their own.
-        lock (s_cache) if (s_cache.TryGetValue((source, isDisplay, firstNumber), out var known)) return known;
+        lock (s_cache) if (s_cache.TryGetValue((source, isDisplay, firstNumber, references), out var known)) return known;
         Rendered rendered;
         var formula = Formula.Parse(source, isDisplay);
+        if (labels is not null) formula.Resolve(labels);
         if (formula.Error is not null) rendered = new Rendered(formula.Error, null, []);
         else
         {
             var (body, tags) = formula.Layout(Measure, firstNumber);
-            rendered = new Rendered(null, body, tags);
+            rendered = new Rendered(null, body, tags, isDisplay ? null : formula.OnlyReference);
         }
         lock (s_cache)
         {
             // Formulas are small, so forgetting all of them now and then is simpler than keeping track of their use.
             if (s_cache.Count >= MostKept) s_cache.Clear();
-            return s_cache[(source, isDisplay, firstNumber)] = rendered;
+            return s_cache[(source, isDisplay, firstNumber, references)] = rendered;
         }
     }
 
@@ -113,11 +117,13 @@ internal sealed class FormulaVisual : InlineVisual
     public override bool LooksLike(InlineVisual other) =>
         other is FormulaVisual formula && ReferenceEquals(formula._formula, _formula) && ReferenceEquals(formula._brush, _brush) && (formula._size, formula._left, formula.Width, formula.Height) == (_size, _left, Width, Height);
 
-    public FormulaVisual(Palette palette, string source, bool isDisplay, double textSize, Brush brush, double maxWidth, string invalid, int? firstNumber = null)
+    public FormulaVisual(Palette palette, string source, bool isDisplay, double textSize, Brush brush, double maxWidth, string invalid, int? firstNumber = null, EquationLabels? labels = null)
     {
         FirstNumber = firstNumber;
-        _formula = FormulaRenderer.Get(source, isDisplay, firstNumber ?? 1);
-        _brush = brush;
+        HasReferences = labels is not null;
+        _formula = FormulaRenderer.Get(source, isDisplay, firstNumber ?? 1, labels);
+        Reference = _formula.Reference is { } label && labels!.Has(label) ? label : null;
+        _brush = Reference is null ? brush : palette.Brush("linkColor");
         _color = palette.CssBrush;
         if (_formula.Body is not { } body)
         {
@@ -142,6 +148,12 @@ internal sealed class FormulaVisual : InlineVisual
 
     /// <summary>Number of its first equation, if it has numbers. Formulas above can change it.</summary>
     public int? FirstNumber { get; }
+
+    /// <summary>Shows numbers of other formulas.</summary>
+    public bool HasReferences { get; }
+
+    /// <summary>The label of the formula that this one is a link to.</summary>
+    public string? Reference { get; }
     public override double Width { get; }
     public override double Height { get; }
     public override double Baseline { get; }

@@ -54,14 +54,16 @@ public sealed class MathBox
 public sealed class Formula
 {
     private readonly MathNode? _node, _tag;
+    private readonly string? _label;
+    private readonly List<ReferenceNode> _references;
 
-    private Formula(MathNode? node, MathNode? tag, string? error, int errorPosition, bool isDisplay) =>
-        (_node, _tag, Error, ErrorPosition, IsDisplay) = (node, tag, error, errorPosition, isDisplay);
+    private Formula(MathParser.Result parsed, bool isDisplay) => (_node, _tag, _label, Labels, _references, IsDisplay) = (parsed.Node, parsed.Tag, parsed.Label, parsed.Labels, parsed.References, isDisplay);
+    private Formula(MathException e, bool isDisplay) => (Labels, _references, Error, ErrorPosition, IsDisplay) = ([], [], e.Message, e.Position, isDisplay);
 
     public string? Error { get; }
 
     /// <summary>How many of the running numbers of the document the formula takes.</summary>
-    public int NumberCount => _node is null ? 0 : Numbered(_node).Sum(static a => a.Tags!.Count(static t => t is NumberNode));
+    public int NumberCount => _node is null ? 0 : (_tag is NumberNode ? 1 : 0) + Numbered(_node).Sum(static a => a.Tags!.Count(static t => t is NumberNode));
     public int ErrorPosition { get; }
     public bool IsDisplay { get; }
 
@@ -69,10 +71,22 @@ public sealed class Formula
     {
         try
         {
-            var (node, tag) = MathParser.Parse(source, isDisplay);
-            return new Formula(node, tag, null, 0, isDisplay);
+            return new Formula(MathParser.Parse(source, isDisplay), isDisplay);
         }
-        catch (MathException e) { return new Formula(null, null, e.Message, e.Position, isDisplay); }
+        catch (MathException e) { return new Formula(e, isDisplay); }
+    }
+
+    /// <summary>Names that other formulas can refer to.</summary>
+    internal IReadOnlyList<EquationLabel> Labels { get; }
+
+    /// <summary>The label of a formula that is nothing but a reference, so all of it can be a link.</summary>
+    public string? OnlyReference => _node is ListNode { Items: [ReferenceNode reference] } ? reference.Label : null;
+
+    /// <summary>Fills in the numbers that \ref and \eqref show.</summary>
+    public Formula Resolve(Markdown.EquationLabels labels)
+    {
+        foreach (var reference in _references) reference.Target = labels.Find(reference.Label);
+        return this;
     }
 
     /// <summary>The environments that can have numbers: those that do not stand inside of something else.</summary>
@@ -86,7 +100,7 @@ public sealed class Formula
         var layout = new MathLayout(measure);
         var body = layout.Build(_node!, IsDisplay ? MathStyle.Display : MathStyle.Text);
         var tags = new List<(MathBox, double)>();
-        if (_tag is not null) tags.Add((layout.Build(_tag, MathStyle.Text), 0));
+        if (_tag is not null) tags.Add((layout.Build(_tag is NumberNode ? NumberNode.Of(firstNumber++) : _tag, MathStyle.Text), 0));
         foreach (var array in Numbered(_node!))
             for (int r = 0; r < array.Rows.Count; r++)
                 if (array.Tags![r] is { } tag) tags.Add((layout.Build(tag is NumberNode ? NumberNode.Of(firstNumber++) : tag, MathStyle.Text), layout.BaselinesOf(array)[r]));
@@ -94,5 +108,20 @@ public sealed class Formula
     }
 
     /// <summary>MathML that browsers show without any script or font of ours.</summary>
-    public string ToMathML(int firstNumber = 1) => MathMLWriter.Write(_node!, _tag, IsDisplay, firstNumber);
+    public string ToMathML(int firstNumber = 1) => MathMLWriter.Write(_node!, _tag, _label, IsDisplay, firstNumber);
+
+    /// <summary>Id of the element in MathML that has a label.</summary>
+    public static string IdOf(string label) => MathMLWriter.IdOf(label);
+}
+
+/// <summary>A name for an equation.</summary>
+/// <param name="Index">Which of the numbers of its formula or block the equation has, if it has no tag.</param>
+internal sealed record EquationLabel(string Name, int Index)
+{
+    public MathNode? Tag { get; init; }
+
+    /// <summary>Tells tags apart.</summary>
+    public string? TagText { get; init; }
+    public bool Equals(EquationLabel? other) => other is not null && (Name, Index, TagText) == (other.Name, other.Index, other.TagText);
+    public override int GetHashCode() => HashCode.Combine(Name, Index, TagText);
 }

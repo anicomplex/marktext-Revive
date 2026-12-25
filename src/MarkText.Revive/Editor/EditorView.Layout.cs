@@ -494,9 +494,11 @@ internal sealed partial class EditorView
     private Rect FoldMarkBounds(EditorUnit unit, UnitLayout layout)
     {
         double x = IndentOf(unit).Left;
-        // The markers of the items that start here come first.
-        for (int i = unit.Containers.Length - 1; i >= unit.Containers.Length - unit.OpensContainers && unit.Containers[i].Kind is BlockKind.List or BlockKind.ListItem; i--)
-            if (unit.Containers[i].Kind == BlockKind.ListItem) x -= Snap(30 * Palette.Unit);
+        // The markers of the items that start here come first, and in a quote its bar.
+        int at = unit.Containers.Length - 1;
+        for (; at >= unit.Containers.Length - unit.OpensContainers && unit.Containers[at].Kind is BlockKind.List or BlockKind.ListItem; at--)
+            if (unit.Containers[at].Kind == BlockKind.ListItem) x -= Snap(30 * Palette.Unit);
+        if (at >= 0 && unit.Containers[at].Kind == BlockKind.BlockQuote) x -= Snap(16 * Palette.Unit);
         var line = layout.Flows.First();
         double size = 18, middle = line.Origin.Y + line.Flow.Lines[0].Height / 2;
         return new Rect(x - 20, Snap(middle - size / 2), size, size);
