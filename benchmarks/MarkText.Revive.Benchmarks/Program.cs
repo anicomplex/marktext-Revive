@@ -15,7 +15,7 @@ internal static class Program
         Usage: MarkTextReviveBenchmarks [options]
 
           --quick              Smaller sizes and fewer rounds, about one minute
-          --only <areas>       Some of: startup,paste,open,typing,scroll,search,tabs,session (comma separated)
+          --only <areas>       Some of: startup,first,paste,open,typing,scroll,search,tabs,session (comma separated)
           --kinds <kinds>      Some of the kinds of text: text,chinese,mixed,markdown,table,list,code,math,line
           --output <folder>    Where to write the report (default: benchmark-results next to the current folder)
           --app <path>         Program to start for the startup measurement
@@ -38,7 +38,7 @@ internal static class Program
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         string output = Path.GetFullPath("benchmark-results"), program = Path.Combine(AppContext.BaseDirectory, "MarkTextRevive.exe");
         HashSet<string>? only = null;
-        string? corpus = null;
+        string? corpus = null, first = null;
         for (int i = 0; i < args.Length; i++)
         {
             switch (args[i])
@@ -48,6 +48,7 @@ internal static class Program
                 case "--kinds": s_kinds = [.. args[++i].Split(',')]; break;
                 case "--output": output = Path.GetFullPath(args[++i]); break;
                 case "--app": program = Path.GetFullPath(args[++i]); break;
+                case "--first": first = args[++i]; break;
                 case "--corpus": corpus = Path.GetFullPath(args[++i]); break;
                 default: Console.WriteLine(Help); return 2;
             }
@@ -58,8 +59,9 @@ internal static class Program
         try
         {
             var machine = Machine.Current();
-            Console.WriteLine($"{machine.System}\n{machine.Processor}, {machine.Cores} threads, {machine.MemoryGb} GB, {machine.Graphics}, {machine.Runtime}\n");
-            if (Wants("startup")) Startup(program, data);
+            if (first is null) Console.WriteLine($"{machine.System}\n{machine.Processor}, {machine.Cores} threads, {machine.MemoryGb} GB, {machine.Graphics}, {machine.Runtime}\n");
+            if (first is null && Wants("startup")) Startup(program, data);
+            if (first is null && Wants("first")) FirstPastes();
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             app.Resources.MergedDictionaries.Add((ResourceDictionary)Application.LoadComponent(new Uri("/MarkTextRevive;component/Shell/Controls.xaml", UriKind.Relative)));
@@ -69,6 +71,7 @@ internal static class Program
             s_window = new MainWindow(s_services) { Left = 0, Top = 0, Width = 1250, Height = 850 };
             s_window.Show();
             Idle();
+            if (first is not null) return PasteOnce(first);
             // The first of everything compiles code and loads fonts. That belongs to the start, which is measured on its own.
             foreach (string kind in Corpus.Kinds) Close(Paste(kind, Corpus.Create(kind, 20_000), isRecorded: false));
             // The results are written after every area, so that a run that has to be stopped is not lost.
@@ -179,6 +182,43 @@ internal static class Program
         }
         Add("startup", "repeated", 0, "process start to window", Samples.Of(shown).Median, "ms", 1000);
         Add("startup", "idle", 0, "working set, empty document", Samples.Of(memory).Median, "MB", 150);
+    }
+
+    /// <summary>Every text in a program that has just been started, which is how the original is measured. This includes compiling code and loading fonts.</summary>
+    private static void FirstPastes()
+    {
+        foreach (int size in s_quick ? (int[])[10_000] : [10_000, 100_000, 1_000_000])
+        {
+            foreach (string kind in Kinds())
+            {
+                var info = new ProcessStartInfo(Environment.ProcessPath!) { RedirectStandardOutput = true, UseShellExecute = false };
+                info.ArgumentList.Add("--first");
+                info.ArgumentList.Add(FormattableString.Invariant($"{kind},{size}"));
+                using var process = Process.Start(info)!;
+                string[] numbers = process.StandardOutput.ReadToEnd().Trim().Split(' ');
+                process.WaitForExit();
+                if (process.ExitCode != 0 || numbers.Length != 2) throw new InvalidOperationException($"No result for the first paste of {kind}");
+                Add("first", kind, size, "visible", double.Parse(numbers[0], CultureInfo.InvariantCulture), "ms");
+                Add("first", kind, size, "longest time without reaction", double.Parse(numbers[1], CultureInfo.InvariantCulture), "ms");
+            }
+        }
+    }
+
+    private static int PasteOnce(string what)
+    {
+        string[] parts = what.Split(',');
+        string text = Corpus.Create(parts[0], int.Parse(parts[1], CultureInfo.InvariantCulture));
+        Clipboard.SetText(text);
+        s_window.NewTab();
+        // Long enough for everything that the start left for later, as with the original.
+        for (long start = Stopwatch.GetTimestamp(); Stopwatch.GetElapsedTime(start).TotalMilliseconds < 1500; Thread.Sleep(5)) Idle();
+        using var meter = new Meter();
+        s_window.Commands["edit.paste"].Run();
+        Drawn();
+        double visible = meter.Elapsed;
+        Idle();
+        Console.WriteLine(FormattableString.Invariant($"{visible:0.0} {meter.Longest:0.0}"));
+        return s_window.ActiveTab!.Session!.Text.Length < text.Length - 2 ? 1 : 0;
     }
 
     private static DocumentTab Paste(string kind, string text, bool isRecorded = true)

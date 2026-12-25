@@ -5,8 +5,8 @@ using System.Text.RegularExpressions;
 namespace MarkText.Revive.Core.Diagrams;
 
 /// <summary>
-/// Sequence diagrams in the language of js-sequence-diagrams, in the hand-drawn style the original shows them in. The
-/// distances are those of that library, the strokes tremble by up to a 25th of their length.
+/// Sequence diagrams in the language of js-sequence-diagrams, in both styles of the original, drawn by hand or with
+/// straight lines. The distances are those of that library, strokes by hand tremble by up to a 25th of their length.
 /// </summary>
 internal sealed partial class SequenceSketch
 {
@@ -93,7 +93,7 @@ internal sealed partial class SequenceSketch
         return _names[name] = _actors.Count - 1;
     }
 
-    private double Measure(string[] lines) => lines.Max(l => _colors.MeasureHand?.Invoke(l) ?? l.Sum(static c => c >= 0x2E80 ? 1 : 0.58)) * FontSize;
+    private double Measure(string[] lines) => lines.Max(l => (_colors.IsSimple ? null : _colors.MeasureHand?.Invoke(l)) ?? l.Sum(static c => c >= 0x2E80 ? 1 : 0.602)) * FontSize;
 
     // ---- Layout ------------------------------------------------------------------------------------------------
 
@@ -166,7 +166,7 @@ internal sealed partial class SequenceSketch
             steps += step.Height;
         }
         string right = N(width + 2 * Margin), end = N(bottom + actorHeight + Margin);
-        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{right}\" height=\"{end}\" viewBox=\"0 0 {right} {end}\" font-family=\"{Escape(DiagramColors.HandFonts)}\" font-size=\"{N(FontSize)}\">{_svg}</svg>";
+        return $"<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{right}\" height=\"{end}\" viewBox=\"0 0 {right} {end}\" font-family=\"{Escape(_colors.IsSimple ? "DejaVu Sans Mono, Consolas, monospace" : DiagramColors.HandFonts)}\" font-size=\"{N(FontSize)}\">{_svg}</svg>";
     }
 
     private void Draw(Step step, double y)
@@ -210,18 +210,19 @@ internal sealed partial class SequenceSketch
         return _random / (double)uint.MaxValue;
     }
 
-    private string Wobble(double x1, double y1, double x2, double y2)
+    private string Stroke(double x1, double y1, double x2, double y2)
     {
+        if (_colors.IsSimple) return $"L{N(x2)},{N(y2)}";
         double most = Math.Sqrt((x2 - x1) * (x2 - x1) + (y2 - y1) * (y2 - y1)) / 25;
         double r1 = Math.Clamp(Next(), 0.2, 0.8), r2 = Math.Clamp(Next(), 0.2, 0.8), dx = Next() > 0.5 ? most : -most, dy = Next() > 0.5 ? most : -most;
         return $"C{N((x2 - x1) * r1 + x1 + dx)},{N((y2 - y1) * r1 + y1 + dy)} {N((x2 - x1) * r2 + x1 - dx)},{N((y2 - y1) * r2 + y1 - dy)} {N(x2)},{N(y2)}";
     }
 
     private void Line(double x1, double y1, double x2, double y2, bool isDashed = false) =>
-        _svg.Append(CultureInfo.InvariantCulture, $"<path d=\"M{N(x1)},{N(y1)}{Wobble(x1, y1, x2, y2)}\" fill=\"none\" stroke=\"{_colors.Foreground}\" stroke-width=\"2\"{(isDashed ? " stroke-dasharray=\"6 2\"" : "")}/>");
+        _svg.Append(CultureInfo.InvariantCulture, $"<path d=\"M{N(x1)},{N(y1)}{Stroke(x1, y1, x2, y2)}\" fill=\"none\" stroke=\"{_colors.Foreground}\" stroke-width=\"2\"{(isDashed ? " stroke-dasharray=\"6 2\"" : "")}/>");
 
     private void Box(double x, double y, double w, double h) => _svg.Append(CultureInfo.InvariantCulture,
-        $"<path d=\"M{N(x)},{N(y)}{Wobble(x, y, x + w, y)}{Wobble(x + w, y, x + w, y + h)}{Wobble(x + w, y + h, x, y + h)}{Wobble(x, y + h, x, y)}Z\" fill=\"{_colors.Background}\" stroke=\"{_colors.Foreground}\" stroke-width=\"2\"/>");
+        $"<path d=\"M{N(x)},{N(y)}{Stroke(x, y, x + w, y)}{Stroke(x + w, y, x + w, y + h)}{Stroke(x + w, y + h, x, y + h)}{Stroke(x, y + h, x, y)}Z\" fill=\"{_colors.Background}\" stroke=\"{_colors.Foreground}\" stroke-width=\"2\"/>");
 
     private void Arrow(double x, double y, int direction, bool isOpen)
     {

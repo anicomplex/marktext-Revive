@@ -82,6 +82,7 @@ internal sealed class Palette
         SourceLineNumbers = preferences.Is("sourceCodeLineNumbers");
         WrapCode = preferences.Is("wrapCodeBlocks");
         MermaidTheme = preferences.String(theme.IsDark ? "mermaidDarkTheme" : "mermaidLightTheme");
+        HasSimpleSequences = preferences.String("sequenceTheme") == "simple";
         Direction = preferences.String("textDirection") == "rtl" ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;
         if (page is not null)
         {
@@ -109,6 +110,7 @@ internal sealed class Palette
     public bool SourceLineNumbers { get; }
     public bool WrapCode { get; }
     public string MermaidTheme { get; }
+    public bool HasSimpleSequences { get; }
     public FlowDirection Direction { get; }
     public TextStyle TypographyOf { get; }
 

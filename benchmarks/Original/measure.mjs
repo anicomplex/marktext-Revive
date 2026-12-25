@@ -14,7 +14,7 @@ for (let i = 2; i < process.argv.length; i += 2) options[process.argv[i].slice(2
 const project = path.resolve(options.app ?? 'packages/desktop')
 const { _electron } = createRequire(path.join(project, 'package.json'))('playwright')
 const timeout = Number(options.timeout ?? 60) * 1000
-const kinds = (options.kinds ?? 'text,chinese,mixed,markdown,table,code,math,line').split(',')
+const kinds = (options.kinds ?? 'text,chinese,mixed,markdown,table,list,code,math,line').split(',')
 const sizes = (options.sizes ?? '10000,100000').split(',').map(Number)
 
 const executable = () => {

@@ -108,7 +108,7 @@ internal sealed partial class EditorView
         if (found) Invalidate();
     }
 
-    public DiagramColors DiagramColors => new(Hex(Palette.Theme.Background), Hex(Palette.Theme["editorColor"]), "Open Sans", Palette.MermaidTheme, Svg.MeasureHand);
+    public DiagramColors DiagramColors => new(Hex(Palette.Theme.Background), Hex(Palette.Theme["editorColor"]), "Open Sans", Palette.MermaidTheme, Svg.MeasureHand, Palette.HasSimpleSequences);
     private static string Hex(Rgba color) => $"#{color.R:x2}{color.G:x2}{color.B:x2}";
 
     private DrawnLayout CreatePreview(TopBlock block, LeafState state, EditorUnit unit, int origin, double width, TextRole role)

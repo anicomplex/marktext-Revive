@@ -62,7 +62,7 @@ internal static class Exporting
         var (text, syntax, diagrams) = (session.Text, session.Markdown.Options, services.Editor.Diagrams);
         // What a server drew can only be asked for here, everything else is drawn while the file is written.
         var answers = session.Markdown.Blocks.SelectMany(static b => b.Children).Any(static b => b.Kind == BlockKind.CodeBlock) ? CollectAnswers(session, diagrams) : [];
-        string mermaidTheme = services.Preferences.String("mermaidLightTheme");
+        var colors = new DiagramColors("#ffffff", "#1f2328", "Open Sans", services.Preferences.String("mermaidLightTheme"), Svg.MeasureHand, services.Preferences.String("sequenceTheme") == "simple");
         var options = new HtmlExportOptions
         {
             Settings = settings, Syntax = syntax, Title = TitleOf(tab), DocumentFolder = tab.Folder, OutputFolder = Path.GetDirectoryName(path), ThemeCss = themeCss, CodeFont = services.Preferences.String("codeFontFamily"),
@@ -71,7 +71,7 @@ internal static class Exporting
             {
                 if (!UnitBuilder.IsDiagram(language)) return null;
                 if (Diagram.NeedsServer(language)) return answers.GetValueOrDefault(code);
-                try { return Diagram.ToSvg(language, code, new DiagramColors("#ffffff", "#1f2328", "Open Sans", mermaidTheme, Svg.MeasureHand)); }
+                try { return Diagram.ToSvg(language, code, colors); }
                 catch (Exception) { return null; }
             },
         };

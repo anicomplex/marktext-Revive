@@ -212,7 +212,10 @@ public class MathAndDiagramTests
     public void SequencesKeepTheirPartsApart()
     {
         const string Source = "Alice->Bob: Hello Bob, how are you?\nNote right of Bob: Bob thinks\nBob-->Alice: I am good\\nthanks!\nAlice->>Alice: self\nNote over Alice,Bob: both\nNote left of Alice: a note to the left";
+        string simple = Diagram.ToSvg("sequence", Source, s_colors with { IsSimple = true });
+        Assert.DoesNotMatch(@"d=""[^""]*C", simple);
         string svg = Diagram.ToSvg("sequence", Source, s_colors);
+        Assert.Matches(@"d=""[^""]*C", svg);
         Assert.Equal(svg, Diagram.ToSvg("sequence", Source, s_colors));
         var root = XDocument.Parse(svg).Root!;
         double width = (double)root.Attribute("width")!, height = (double)root.Attribute("height")!;

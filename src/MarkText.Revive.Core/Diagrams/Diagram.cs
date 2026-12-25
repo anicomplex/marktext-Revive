@@ -12,7 +12,8 @@ namespace MarkText.Revive.Core.Diagrams;
 
 /// <param name="Theme">Name of a Mermaid theme. The other languages always take the colors of the page.</param>
 /// <param name="MeasureHand">Width of a line in the font for hand-drawn diagrams, in units of the font size. Without it the width is an estimate.</param>
-public sealed record DiagramColors(string Background, string Foreground, string Font, string Theme = "", Func<string, double>? MeasureHand = null)
+/// <param name="IsSimple">Draws sequence diagrams with straight lines instead of by hand.</param>
+public sealed record DiagramColors(string Background, string Foreground, string Font, string Theme = "", Func<string, double>? MeasureHand = null, bool IsSimple = false)
 {
     /// <summary>Handwriting that comes with Windows.</summary>
     public const string HandFonts = "Segoe Print, Ink Free, Comic Sans MS";

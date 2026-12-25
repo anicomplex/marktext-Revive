@@ -76,7 +76,7 @@ internal sealed class EditorPane : Grid
         switch (key)
         {
             case null or "fontSize" or "lineHeight" or "codeFontSize" or "editorFontFamily" or "codeFontFamily" or "tabSize" or "editorLineWidth" or "zoom" or "smoothScrolling"
-                or "codeBlockLineNumbers" or "sourceCodeLineNumbers" or "wrapCodeBlocks" or "mermaidLightTheme" or "mermaidDarkTheme" or "mermaidLightTheme" or "mermaidDarkTheme" or "textDirection":
+                or "codeBlockLineNumbers" or "sourceCodeLineNumbers" or "wrapCodeBlocks" or "mermaidLightTheme" or "mermaidDarkTheme" or "sequenceTheme" or "textDirection":
                 _isStale = true;
                 ApplyPalette();
                 break;

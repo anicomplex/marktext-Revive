@@ -280,6 +280,7 @@ internal sealed class PreferencesWindow : Window
 
         form.Title(T("markdown.diagrams.title"));
         (string, string)[] themes = [.. s_mermaidThemes.Select(static t => (t, t))];
+        Choice(form, "sequenceTheme", "markdown.diagrams.sequenceTheme.title", [(T("markdown.diagrams.sequenceTheme.handDrawn"), "hand"), (T("markdown.diagrams.sequenceTheme.simple"), "simple")]);
         Choice(form, "mermaidLightTheme", "markdown.diagrams.mermaidLightTheme.title", themes);
         Choice(form, "mermaidDarkTheme", "markdown.diagrams.mermaidDarkTheme.title", themes);
         form.Row(T("markdown.diagrams.plantumlServer.title"), form.Text(P.String("plantumlServer"), value => P.Set("plantumlServer", value), 280, static text => Uri.TryCreate(text, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"), _services["revive.plantUmlNote"]);

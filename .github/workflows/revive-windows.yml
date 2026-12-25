@@ -88,7 +88,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        areas: ['startup,paste', 'open,typing', 'scroll,search,tabs', 'session']
+        areas: ['startup,first,paste', 'open,typing', 'scroll,search,tabs', 'session']
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-dotnet@v5
