@@ -13,9 +13,10 @@ internal static unsafe partial class ResizeTests
 {
     private const int ScreenWidth = 960, ScreenHeight = 680, SmallWidth = 600, SmallHeight = 420;
     private const int EraseBackground = 0x0014, CalculateSize = 0x0083, EnterSizeMove = 0x0231, ExitSizeMove = 0x0232;
+    private const uint Behind = 0xFF00FF;
 
-    /// <summary>What the window does. The switches undo one part of <see cref="Shell.WindowSurface"/> each.</summary>
-    private readonly record struct Way(string Name, bool KeepsPicture, bool Fills, bool HasGround, bool IsPrepared = false, bool Waits = false, bool FillsAll = false, bool IsDark = false);
+    /// <summary>What the window does, with <see cref="Shell.WindowSurface"/> or without it.</summary>
+    private readonly record struct Way(string Name, bool HasSurface = true, bool IsDark = false, bool HasBrush = false, bool IsGlass = false, bool IsSoft = false, bool IsSpoiled = false);
 
     [UiTest]
     private static void NothingFlashesWhileTheSizeChanges()
@@ -37,18 +38,19 @@ internal static unsafe partial class ResizeTests
             desk.Window.Activate();
             Desk.Shot("resize");
             Console.WriteLine($"     drawing in tier {RenderCapability.Tier >> 16}");
-            Way[] ways =
-            [
-                new("WindowChrome", false, false, false), new("dark frame", false, false, false, IsDark: true), new("fill everything", true, true, true, FillsAll: true),
-                new("surface", true, true, true), new("wait", false, false, false, Waits: true), new("surface, wait", true, true, true, Waits: true),
-                new("prepared", true, true, true, IsPrepared: true), new("prepared, wait", true, true, true, IsPrepared: true, Waits: true),
-            ];
-            var still = Film(desk, ways[^1], moves: false);
-            Console.WriteLine($"     {"still",-16} {still}");
-            // One after the other and again, because the pictures depend on chance.
+            Way[] ways = [new("spoiled", IsSpoiled: true), new("WindowChrome", HasSurface: false), new("surface"), new("other frame", IsDark: true), new("class brush", HasBrush: true), new("glass", IsGlass: true), new("software", IsSoft: true)];
             for (int i = 0; i < 2; i++)
-                foreach (var way in ways)
-                    Console.WriteLine($"     {way.Name,-16} {Film(desk, way, moves: true)}");
+            {
+                foreach (string theme in (string[])["gruvbox-light", "one-dark"])
+                {
+                    desk.Services.Preferences.Set("theme", theme);
+                    Desk.Pause(300);
+                    var usual = new Dictionary<uint, int>();
+                    var still = Film(desk, new Way("still"), false, usual);
+                    Console.WriteLine($"     {theme}\n     {"still",-16} {still}");
+                    foreach (var way in ways) Console.WriteLine($"     {way.Name,-16} {Film(desk, way, true, usual)}");
+                }
+            }
         }
         finally
         {
@@ -57,65 +59,89 @@ internal static unsafe partial class ResizeTests
         }
     }
 
-    /// <summary>Numbers of pictures: all, with black, with white, with an empty window, with the wrong color in the side bar.</summary>
-    private sealed record Result(int All, int Black, int White, int Empty, int Side, int MostWrong, double Step, double Open, double LongestOpen, string Worst)
+    /// <summary>Numbers of pictures: all, with a color that belongs to nothing, with an empty window, with the wrong color in the side bar.</summary>
+    private sealed record Result(int All, int Strange, int Empty, int Side, int MostWrong, double Step, string Worst)
     {
-        public override string ToString() => $"{All} pictures: {Black} with black, {White} with white, {Empty} empty, {Side} with a wrong side bar, {MostWrong} pixels at most, step {Step:0.0} ms, of these behind the frame {Open:0.0}, at most {LongestOpen:0.0}{Worst}";
+        public override string ToString() => $"{All} pictures: {Strange} with a strange color, {Empty} empty, {Side} with a wrong side bar, {MostWrong} pixels at most, step {Step:0.0} ms{Worst}";
     }
 
     /// <summary>Changes the size in small steps, as dragging the lower right corner does, and looks for wrong pixels on the screen.</summary>
-    private static Result Film(Desk desk, Way way, bool moves)
+    private static Result Film(Desk desk, Way way, bool moves, Dictionary<uint, int> usual)
     {
         nint handle = new WindowInteropHelper(desk.Window).Handle;
         var background = desk.Services.Theme.Background;
-        long changed = 0;
+        var chrome = System.Windows.Shell.WindowChrome.GetWindowChrome(desk.Window);
+        var glass = chrome.GlassFrameThickness;
+        nint brush = 0, oldBrush = 0;
         var source = HwndSource.FromHwnd(handle)!;
         var theme = source.CompositionTarget!.BackgroundColor;
-        if (!way.HasGround) source.CompositionTarget.BackgroundColor = Colors.Transparent;
+        if (way.IsGlass)
+        {
+            chrome.GlassFrameThickness = new Thickness(-1);
+            source.CompositionTarget.BackgroundColor = theme;
+        }
+        if (way.HasBrush) oldBrush = SetClassLongPtr(handle, -10, brush = CreateSolidBrush(background.R | background.G << 8 | background.B << 16));
+        if (!way.HasSurface) source.CompositionTarget.BackgroundColor = Colors.Transparent;
         source.AddHook(Undo);
-        if (way.IsDark) Shell.Ui.ApplyFrame(desk.Window, true);
-        SetWindowPos(handle, 0, 0, 0, SmallWidth, SmallHeight, 0x0014);
+        if (way.IsDark) Shell.Ui.ApplyFrame(desk.Window, !desk.Services.Theme.IsDark);
+        // At the largest size every part of the window shows as much of its color as it ever will.
+        SetWindowPos(handle, 0, 0, 0, moves ? SmallWidth : SmallWidth + 360, moves ? SmallHeight : SmallHeight + 240, 0x0014);
         Desk.Pause(400);
 
         int side = (int)(desk.Window.SideBar.ActualWidth * VisualTreeHelper.GetDpi(desk.Window).DpiScaleX) - 8;
         uint text = Number(background), sideColor = Number(desk.Services.Theme["sideBarBgColor"].Over(background));
-        int all = 0, withBlack = 0, withWhite = 0, empty = 0, withSide = 0, most = 0, steps = 0, width = SmallWidth, height = SmallHeight;
+        int all = 0, strange = 0, empty = 0, withSide = 0, most = 0, steps = 0, width = SmallWidth, height = SmallHeight;
         string worst = "";
-        List<double> whole = [], open = [];
+        List<double> whole = [];
         bool isDone = false;
         var camera = new Thread(() =>
         {
             nint screen = GetDC(0), memory = CreateCompatibleDC(screen);
             var header = new BitmapHeader { Size = sizeof(BitmapHeader), Width = ScreenWidth, Height = -ScreenHeight, Planes = 1, BitCount = 32 };
             nint bitmap = CreateDIBSection(screen, header, 0, out uint* pixels, 0, 0), old = SelectObject(memory, bitmap);
+            var colors = new Dictionary<uint, int>();
             while (!Volatile.Read(ref isDone))
             {
                 BitBlt(memory, 0, 0, ScreenWidth, ScreenHeight, screen, 0, 0, 0x00CC0020);
                 GdiFlush();
-                int black = 0, white = 0, ink = 0, wrongSide = 0;
+                int ink = 0, wrongSide = 0;
+                colors.Clear();
                 for (int y = 0; y < ScreenHeight; y++)
                 {
                     uint* line = pixels + y * ScreenWidth;
-                    for (int x = 0; x < ScreenWidth; x++)
+                    uint last = 0xFF000000;
+                    int run = 0;
+                    for (int x = 0; x <= ScreenWidth; x++)
                     {
-                        uint pixel = line[x] & 0xFFFFFF;
-                        if (pixel == 0) black++;
-                        else if (pixel == 0xFFFFFF) white++;
-                        else if (pixel == text && x < side) wrongSide++;
+                        uint pixel = x == ScreenWidth ? 0xFF000000 : line[x] & 0xFFFFFF;
+                        if (pixel == last) run++;
+                        else
+                        {
+                            // Letters and lines have no runs of one color, a flash has nothing else.
+                            if (run >= 5 && last != text && last != sideColor && last != Behind) CollectionsMarshal.GetValueRefOrAddDefault(colors, last, out _) += run;
+                            (last, run) = (pixel, 1);
+                        }
+                        if (pixel == text && x < side) wrongSide++;
                         // This part of the window is there at every size.
-                        else if (x < SmallWidth && y < SmallHeight && pixel != text && pixel != sideColor && pixel != 0xFF00FF) ink++;
+                        else if (x < SmallWidth && y < SmallHeight && pixel != text && pixel != sideColor && pixel != Behind) ink++;
                     }
                 }
                 all++;
-                // A few come from the edges of letters and from the shadow of the window.
-                if (black > 400) withBlack++;
-                if (white > 400) withWhite++;
+                uint color = 0;
+                int count = 0;
+                foreach (var (found, times) in colors)
+                {
+                    // Some parts of the window have colors of their own.
+                    if (!moves) usual[found] = Math.Max(times, usual.GetValueOrDefault(found));
+                    else if (times - usual.GetValueOrDefault(found) is var more && more > count) (color, count) = (found, more);
+                }
+                if (count > 1200) strange++;
                 if (wrongSide > 400) withSide++;
-                if (ink < 5000) empty++;
-                int wrong = black + white + wrongSide + (ink < 5000 ? SmallWidth * SmallHeight : 0);
-                if (wrong <= Math.Max(400, most)) continue;
+                if (ink < 3000) empty++;
+                int wrong = (count > 1200 ? count : 0) + wrongSide + (ink < 3000 ? SmallWidth * SmallHeight : 0);
+                if (!moves || wrong <= Math.Max(400, most)) continue;
                 most = wrong;
-                worst = $"\n        at step {Volatile.Read(ref steps)}, {Volatile.Read(ref width)} × {Volatile.Read(ref height)}, black {black}, white {white}, content {ink}\n" + Sketch(pixels, text, sideColor);
+                worst = $"\n        at step {Volatile.Read(ref steps)}, {Volatile.Read(ref width)} × {Volatile.Read(ref height)}, {count} pixels of {color:X6}, content {ink}\n" + Sketch(pixels, text, sideColor, color);
             }
             SelectObject(memory, old);
             DeleteObject(bitmap);
@@ -135,19 +161,33 @@ internal static unsafe partial class ResizeTests
                 Volatile.Write(ref height, SmallHeight + size * 4);
                 long start = Stopwatch.GetTimestamp();
                 SetWindowPos(handle, 0, 0, 0, width, height, 0x0014);
+                // The test has to see a strip as wide as one step.
+                if (way.IsSpoiled && step % 40 == 0)
+                {
+                    var strip = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Background = Brushes.White, Left = 500, Top = 0, Width = 6, Height = 400, MinWidth = 0 };
+                    strip.Show();
+                    Desk.Pause(40);
+                    strip.Close();
+                }
                 whole.Add(Stopwatch.GetElapsedTime(start).TotalMilliseconds);
-                open.Add(Stopwatch.GetElapsedTime(changed).TotalMilliseconds);
             }
             Dispatcher.CurrentDispatcher.Invoke(static () => { }, DispatcherPriority.Background);
             Thread.Sleep(5);
         }
         SendMessage(handle, ExitSizeMove, 0, 0);
+        Desk.Pause(150);
         Volatile.Write(ref isDone, true);
         camera.Join();
         source.RemoveHook(Undo);
         if (way.IsDark) Shell.Ui.ApplyFrame(desk.Window, desk.Services.Theme.IsDark);
+        if (way.IsGlass) chrome.GlassFrameThickness = glass;
+        if (way.HasBrush)
+        {
+            SetClassLongPtr(handle, -10, oldBrush);
+            _ = DeleteObject(brush);
+        }
         source.CompositionTarget.BackgroundColor = theme;
-        return new Result(all, withBlack, withWhite, empty, withSide, most, moves ? whole.Average() : 0, moves ? open.Average() : 0, moves ? open.Max() : 0, worst);
+        return new Result(all, strange, empty, withSide, most, moves ? whole.Average() : 0, worst);
 
         static uint Number(Core.Theming.Rgba color) => (uint)(color.R << 16 | color.G << 8 | color.B);
 
@@ -155,29 +195,16 @@ internal static unsafe partial class ResizeTests
         {
             switch (message)
             {
-                case CalculateSize when wParam != 0:
-                    var area = *(Area*)lParam;
-                    if (way.IsPrepared && moves)
-                    {
-                        double scale = VisualTreeHelper.GetDpi(desk.Window).DpiScaleX;
-                        var size = new Size((area.Right - area.Left) / scale, (area.Bottom - area.Top) / scale);
-                        desk.Window.Measure(size);
-                        desk.Window.Arrange(new Rect(size));
-                        desk.Window.UpdateLayout();
-                    }
-                    if (way.Waits) _ = DwmFlush();
-                    changed = Stopwatch.GetTimestamp();
-                    if (way.KeepsPicture) break;
+                case EnterSizeMove when way.IsSoft:
+                    source.CompositionTarget.RenderMode = RenderMode.SoftwareOnly;
+                    break;
+                case ExitSizeMove when way.IsSoft:
+                    source.CompositionTarget.RenderMode = RenderMode.Default;
+                    break;
+                case CalculateSize when wParam != 0 && !way.HasSurface:
                     handled = true;
                     return 0x0300;
-                case EraseBackground when way.FillsAll:
-                    _ = GetClientRect(window, out var all);
-                    nint brush = CreateSolidBrush(background.R | background.G << 8 | background.B << 16);
-                    _ = FillRect(wParam, all, brush);
-                    _ = DeleteObject(brush);
-                    handled = true;
-                    return 1;
-                case EraseBackground when !way.Fills:
+                case EraseBackground when !way.HasSurface:
                     handled = true;
                     return 1;
             }
@@ -185,8 +212,8 @@ internal static unsafe partial class ResizeTests
         }
     }
 
-    /// <summary>The picture in letters, for the log: # black, W white, . text area, s side bar, m what is behind the window, x other.</summary>
-    private static string Sketch(uint* pixels, uint text, uint sideColor)
+    /// <summary>The picture in letters, for the log: . text area, s side bar, m what is behind the window, W white, # the worst color, x other.</summary>
+    private static string Sketch(uint* pixels, uint text, uint sideColor, uint color)
     {
         const int Cell = 20;
         var sketch = new StringBuilder();
@@ -196,14 +223,12 @@ internal static unsafe partial class ResizeTests
             for (int x = Cell / 2; x < ScreenWidth; x += Cell)
             {
                 uint pixel = pixels[y * ScreenWidth + x] & 0xFFFFFF;
-                sketch.Append(pixel switch { 0 => '#', 0xFFFFFF => 'W', 0xFF00FF => 'm', _ => pixel == text ? '.' : pixel == sideColor ? 's' : 'x' });
+                sketch.Append(pixel switch { Behind => 'm', 0xFFFFFF => 'W', _ => pixel == text ? '.' : pixel == sideColor ? 's' : pixel == color ? '#' : 'x' });
             }
             sketch.Append('\n');
         }
         return sketch.ToString().TrimEnd('\n');
     }
-
-    [StructLayout(LayoutKind.Sequential)] private struct Area { public int Left, Top, Right, Bottom; }
 
     [StructLayout(LayoutKind.Sequential)]
     private struct BitmapHeader
@@ -215,9 +240,7 @@ internal static unsafe partial class ResizeTests
 
     [LibraryImport("user32.dll")] private static partial int SetWindowPos(nint window, nint after, int x, int y, int width, int height, int flags);
     [LibraryImport("user32.dll", EntryPoint = "SendMessageW")] private static partial nint SendMessage(nint window, int message, nint wParam, nint lParam);
-    [LibraryImport("dwmapi.dll")] private static partial int DwmFlush();
-    [LibraryImport("user32.dll")] private static partial int GetClientRect(nint window, out Area area);
-    [LibraryImport("user32.dll")] private static partial int FillRect(nint dc, in Area area, nint brush);
+    [LibraryImport("user32.dll", EntryPoint = "SetClassLongPtrW")] private static partial nint SetClassLongPtr(nint window, int index, nint value);
     [LibraryImport("gdi32.dll")] private static partial nint CreateSolidBrush(int color);
     [LibraryImport("user32.dll")] private static partial nint GetDC(nint window);
     [LibraryImport("user32.dll")] private static partial int ReleaseDC(nint window, nint dc);
